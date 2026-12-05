@@ -53,4 +53,18 @@ class SigningElementAppServiceTest {
         assertThat(vo.getSubjectNo()).isEqualTo("SUB1");
         assertThat(vo.getContractInstanceNo()).isEqualTo("CT001");
     }
+
+    @Test
+    void detail_found_returnsInfo() {
+        SigningElementRepository repo = mock(SigningElementRepository.class);
+        SigningElementDO e = SigningElementDO.create("SE001", "C001", "客户A",
+                "ORG1", "SUB1", new BigDecimal("500000"), "CT001");
+        when(repo.findById("SE001")).thenReturn(Optional.of(e));
+
+        SigningElementAppService svc = new SigningElementAppService(repo);
+
+        SigningElementInfoVO vo = svc.detail("SE001");
+        assertThat(vo.getCreditLimit()).isEqualByComparingTo("500000");
+        assertThat(vo.getSubjectNo()).isEqualTo("SUB1");
+    }
 }

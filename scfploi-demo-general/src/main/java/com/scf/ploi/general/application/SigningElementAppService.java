@@ -39,4 +39,13 @@ public class SigningElementAppService {
         return new SigningPartiesVO(e.getSigningElementNo(), e.getOrgNo(), e.getSubjectNo(),
                 e.getContractInstanceNo());
     }
+
+    /** 详情页读模型：签约要素完整信息（关联额度/担保/合同实例）。 */
+    public SigningElementInfoVO detail(String signingElementNo) {
+        SigningElementDO e = repository.findById(signingElementNo)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SIGNING_ELEMENT_NOT_FOUND,
+                        "签约要素不存在：" + signingElementNo));
+        return new SigningElementInfoVO(e.getSigningElementNo(), e.getOrgNo(), e.getSubjectNo(),
+                e.getCreditLimit(), e.getContractInstanceNo());
+    }
 }
