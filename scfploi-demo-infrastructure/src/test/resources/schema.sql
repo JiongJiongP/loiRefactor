@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS t_loi_application (
     approval_round     INT DEFAULT 0,
     approval_flow_id   VARCHAR(64),
     job_request_id     VARCHAR(64),
+    job_submitted      TINYINT DEFAULT 0,
     remark             VARCHAR(500),
     credit_use         VARCHAR(128),
     repayment_source   VARCHAR(128),

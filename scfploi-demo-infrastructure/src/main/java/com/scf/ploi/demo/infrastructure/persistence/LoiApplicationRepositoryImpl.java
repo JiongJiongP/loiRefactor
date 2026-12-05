@@ -72,6 +72,7 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
         po.setApprovalRound(a.getApprovalRound());
         po.setApprovalFlowId(a.getApprovalFlowId());
         po.setJobRequestId(a.getJobRequestId());
+        po.setJobSubmitted(a.isJobSubmitted());
         po.setRemark(a.getRemark());
         po.setCreditUse(a.getCreditInfo() == null ? null : a.getCreditInfo().getCreditUse());
         po.setRepaymentSource(a.getCreditInfo() == null ? null : a.getCreditInfo().getRepaymentSource());
@@ -86,7 +87,8 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
                 po.getStartDate(), po.getEndDate(), po.getGuaranteeType(), po.getChannel(),
                 po.getSigningElementNo(), po.getMarginAccountNo(), po.getPreApplyNo(),
                 po.getMasterContractNo(), po.getApprovalRound() == null ? 0 : po.getApprovalRound(),
-                po.getApprovalFlowId(), po.getJobRequestId(), po.getRemark(),
+                po.getApprovalFlowId(), po.getJobRequestId(), Boolean.TRUE.equals(po.getJobSubmitted()),
+                po.getRemark(),
                 po.getCreditUse(), po.getRepaymentSource(), po.getCreditRemark(),
                 Boolean.TRUE.equals(po.getCreditConfirmed()));
     }

@@ -35,6 +35,7 @@ public class LoiApplicationPO {
     private Integer approvalRound;
     private String approvalFlowId;
     private String jobRequestId;
+    private Boolean jobSubmitted;
     private String remark;
     private String creditUse;
     private String repaymentSource;

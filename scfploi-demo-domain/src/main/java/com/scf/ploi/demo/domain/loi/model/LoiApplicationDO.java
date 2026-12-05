@@ -54,6 +54,7 @@ public class LoiApplicationDO {
     private int approvalRound;
     private String approvalFlowId;
     private String jobRequestId;
+    private boolean jobSubmitted;
 
     // ===== 其他 =====
     private String masterContractNo;
@@ -138,6 +139,7 @@ public class LoiApplicationDO {
     public void sendToWorkflow(Operator op) {
         guard(status == ApplyStatus.APPROVED, "仅已审批状态可发送作业");
         this.jobRequestId = newJobRequestId();
+        this.jobSubmitted = false;
         this.status = ApplyStatus.MC_GENERATING;
         this.events.add(new MasterContractRequestedEvent(id.getValue(), jobRequestId));
     }
@@ -145,8 +147,15 @@ public class LoiApplicationDO {
     public void resendToWorkflow(Operator op) {
         guard(status == ApplyStatus.MC_FAILED, "仅主合同生成失败状态可重发作业");
         this.jobRequestId = newJobRequestId();
+        this.jobSubmitted = false;
         this.status = ApplyStatus.MC_GENERATING;
         this.events.add(new MasterContractRequestedEvent(id.getValue(), jobRequestId));
+    }
+
+    /** 事件处理器投递成功后回填（幂等：本轮作业已提交标记）。 */
+    public void markJobSubmitted() {
+        guard(status == ApplyStatus.MC_GENERATING, "仅主合同生成中状态可标记作业已提交");
+        this.jobSubmitted = true;
     }
 
     public void onMasterContractGenerated(String contractNo) {
@@ -187,8 +196,9 @@ public class LoiApplicationDO {
                                              java.time.LocalDate end, String guaranteeType, String channel,
                                              String signingElementNo, String marginAccountNo, String preApplyNo,
                                              String masterContractNo, int approvalRound, String approvalFlowId,
-                                             String jobRequestId, String remark, String creditUse,
-                                             String repaymentSource, String creditRemark, boolean creditInfoConfirmed) {
+                                             String jobRequestId, boolean jobSubmitted, String remark,
+                                             String creditUse, String repaymentSource, String creditRemark,
+                                             boolean creditInfoConfirmed) {
         LoiApplicationDO a = new LoiApplicationDO();
         a.id = LoiApplyId.of(id);
         a.status = ApplyStatus.valueOf(status);
@@ -204,6 +214,7 @@ public class LoiApplicationDO {
         a.approvalRound = approvalRound;
         a.approvalFlowId = approvalFlowId;
         a.jobRequestId = jobRequestId;
+        a.jobSubmitted = jobSubmitted;
         a.remark = remark;
         a.creditInfo = new SupplementaryCreditInfo(creditUse, repaymentSource, creditRemark);
         a.creditInfoConfirmed = creditInfoConfirmed;
