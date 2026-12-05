@@ -37,6 +37,10 @@ public class BookAndIssueService {
         LoiApplicationDO loi = repository.findById(LoiApplyId.of(applyNo))
                 .orElseThrow(() -> new BusinessException(ErrorCode.DATA_NOT_FOUND,
                         "开立申请不存在：" + applyNo));
+        // 状态 guard 先于外部调用：非待下柜状态不触核心系统
+        if (loi.getStatus() != com.scf.ploi.demo.domain.loi.model.ApplyStatus.MC_READY) {
+            throw new BusinessException(ErrorCode.ILLEGAL_STATE, "仅待下柜开立状态可下柜放款");
+        }
         coreSystem.bookAndIssue(applyNo, loi.getAmount(), loi.getMasterContractNo(),
                 loi.getCustomer(), loi.getMarginAccount());
         loi.bookAndIssue(op);

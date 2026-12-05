@@ -38,7 +38,7 @@
 | 作业 | JobSystemPort.submit/queryStatus | 幂等键 = jobRequestId；定时任务保留轮询（若作业支持回调，回调也走同一用例，定时任务降级为兜底） |
 | 核心 | CoreSystemPort.bookAndIssue | 下柜失败报错不迁状态 → 客户经理走审核回滚 |
 | 账户中台 | MarginMiddlePlatformPort（general 内） | **开户/入金幂等键 = 保证金账号 + 申请号**；入金失败需补偿：已开户未入金的账户按行内规则销户/挂起 |
-| 网银 | EbankNotifierPort | 通知必须幂等：行内若有通知去重表则用之，否则建 `t_notify_record(applyNo, eventType)` 唯一键先查后发 |
+| 网银 | EbankNotifierPort | 通知必须幂等：行内若有通知去重表则用之，否则建 `t_notify_record(applyNo, eventType)` 唯一键先查后发；**正式申请报文建议携带网银业务流水号**做入站幂等（DEMO 未做，preApplyNo 仅提供部分保护） |
 
 ## 4. outbox 生产化
 

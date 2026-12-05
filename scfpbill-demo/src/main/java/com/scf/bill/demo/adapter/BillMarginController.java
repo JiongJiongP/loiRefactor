@@ -1,6 +1,8 @@
 package com.scf.bill.demo.adapter;
 
 import com.scf.ploi.demo.api.common.ApiResponse;
+import com.scf.ploi.demo.api.role.RequireRole;
+import com.scf.ploi.demo.api.role.Role;
 import com.scf.ploi.general.application.MarginAppService;
 import lombok.Data;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +34,7 @@ public class BillMarginController {
     }
 
     @PostMapping("/bill/margin/open-deposit")
+    @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> openDeposit(@RequestBody OpenDepositRequest req) {
         marginAppService.openAndDeposit(req.getAccountNo(), req.getCustomerName(),
                 new BigDecimal(req.getAmount()), req.getCurrency());

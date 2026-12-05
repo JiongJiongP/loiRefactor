@@ -1,6 +1,9 @@
 package com.scf.ploi.general.domain.service;
 
+import com.scf.ploi.general.domain.BusinessException;
+import com.scf.ploi.general.domain.ErrorCode;
 import com.scf.ploi.general.domain.model.MarginAccountDO;
+import com.scf.ploi.general.domain.model.MarginAccountStatus;
 import com.scf.ploi.general.domain.port.MarginMiddlePlatformPort;
 import org.springframework.stereotype.Component;
 
@@ -20,8 +23,17 @@ public class MarginAccountDomainService {
     }
 
     public void openAndDeposit(MarginAccountDO account, BigDecimal amount, String currency) {
-        platform.openAccount(account.getAccountNo(), account.getCustomerName());
-        account.opened();
+        if (account.getStatus() == MarginAccountStatus.DEPOSITED) {
+            if (account.getDepositAmount() != null && account.getDepositAmount().compareTo(amount) == 0) {
+                return; // 幂等：已入金同金额重复调用直接返回，不再触外部
+            }
+            throw new BusinessException(ErrorCode.MARGIN_STATE_ILLEGAL,
+                    "账户已入金，入金金额不一致：" + account.getAccountNo());
+        }
+        if (account.getStatus() == MarginAccountStatus.PREOPENED) {
+            platform.openAccount(account.getAccountNo(), account.getCustomerName());
+            account.opened();
+        }
         platform.deposit(account.getAccountNo(), amount, currency);
         account.deposited(amount, currency);
     }

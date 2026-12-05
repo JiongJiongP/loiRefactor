@@ -42,15 +42,25 @@ public class AcceptLoiApplicationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.DATA_NOT_FOUND,
                         "开立申请不存在：" + applyNo));
 
+        // 状态 guard 先于外部调用：非待受理状态不再触风控/中台（避免外部副作用与误导性报错）
+        if (loi.getStatus() != com.scf.ploi.demo.domain.loi.model.ApplyStatus.SUBMITTED) {
+            throw new BusinessException(ErrorCode.ILLEGAL_STATE, "仅已提交至银行状态可受理");
+        }
+
         RiskCheckResult risk = riskSystem.check(applyNo, loi.getCustomer());
         if (!risk.isPassed()) {
             throw new BusinessException(ErrorCode.RISK_FAILED,
                     "风控检查未通过：" + String.join("；", risk.getReasons()));
         }
 
-        marginAppService.openAndDeposit(loi.getMarginAccount().getAccountNo(),
-                loi.getCustomer().getCustomerName(),
-                loi.getAmount().getAmount(), loi.getAmount().getCurrency());
+        try {
+            marginAppService.openAndDeposit(loi.getMarginAccount().getAccountNo(),
+                    loi.getCustomer().getCustomerName(),
+                    loi.getAmount().getAmount(), loi.getAmount().getCurrency());
+        } catch (com.scf.ploi.general.domain.BusinessException e) {
+            // 跨上下文异常翻译：general 的码不进保函上下文
+            throw new BusinessException(ErrorCode.MARGIN_FAILED, "保证金开户入金失败：" + e.getMessage());
+        }
 
         loi.accept(op, risk);
         repository.save(loi);

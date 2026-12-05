@@ -89,11 +89,25 @@ X-ROLE: CUSTOMER_MANAGER
 
 {"operatorId": "RM001", "operatorName": "客户经理甲", "pass": true}
 
-### 分支：已确认的预申请再重推 → ILLEGAL_STATE 报错（业务规则）
+### 分支：已确认的预申请再重推 → ILLEGAL_STATE 报错（业务规则；报文体需完整，幂等检查在解析之后）
 POST http://localhost:8080/loi/pre-apply
 Content-Type: application/json
 
-{"channelCode": "CHANNEL_A", "channelBizNo": "DEMO-BIZ-A-1", "body": {}}
+{
+  "channelCode": "CHANNEL_A",
+  "channelBizNo": "DEMO-BIZ-A-1",
+  "body": {
+    "customerNo": "C001",
+    "customerName": "演示客户A",
+    "amount": "1000000",
+    "currency": "CNY",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01",
+    "guaranteeType": "履约保函",
+    "signingElementNo": "SE-DEMO-1",
+    "attachments": [{"fileName": "合同.pdf", "fileUrl": "http://img/1.pdf"}]
+  }
+}
 
 ### 环节 4：网银发起正式申请（带 preApplyNo + 网银预开的保证金账号；预申请变已使用）
 POST http://localhost:8080/loi-applications
@@ -176,5 +190,6 @@ GET http://localhost:8080/loi-pre-applications
 ### 票据 stub：复用 general 同一份保证金开户入金（共性下沉演示）
 POST http://localhost:8080/bill/margin/open-deposit
 Content-Type: application/json
+X-ROLE: CUSTOMER_MANAGER
 
 {"accountNo": "MA-BILL-1", "customerName": "票据客户", "amount": "2000000", "currency": "CNY"}

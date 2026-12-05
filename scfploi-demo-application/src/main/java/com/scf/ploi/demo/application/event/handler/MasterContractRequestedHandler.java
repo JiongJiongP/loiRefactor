@@ -39,7 +39,12 @@ public class MasterContractRequestedHandler implements DomainEventHandler<Master
             return;
         }
         LoiApplicationDO loi = found.get();
-        if (event.getJobRequestId().equals(loi.getJobRequestId()) && loi.isJobSubmitted()) {
+        if (!event.getJobRequestId().equals(loi.getJobRequestId())) {
+            log.info("过期请求号的发送作业事件，跳过：{} eventRequest={} currentRequest={}",
+                    event.getApplyNo(), event.getJobRequestId(), loi.getJobRequestId());
+            return;
+        }
+        if (loi.isJobSubmitted()) {
             log.info("本轮作业已提交，幂等跳过：{} request={}", event.getApplyNo(), event.getJobRequestId());
             return;
         }

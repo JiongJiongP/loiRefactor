@@ -18,7 +18,7 @@ demo:
   risk:
     pass: true            # 风控是否通过（false 演示受理报错）
   margin:
-    fail: false           # 账户中台入金是否失败（false 演示受理报错）
+    fail: false           # 账户中台入金是否失败（true 演示受理报错）
   approval:
     delay-ms: 3000        # mock 四岗审批自动完成延迟（<=0 同步完成）
     auto-return: pass     # pass / toInitiator / toCustomer

@@ -94,4 +94,34 @@ class ApprovalStartedHandlerTest {
 
         verify(approval).startFlow("LOI-H1", 2);
     }
+
+    @Test
+    void staleRound_skips() {
+        LoiApplicationRepository repo = mock(LoiApplicationRepository.class);
+        when(repo.findById(LoiApplyId.of("LOI-H1"))).thenReturn(Optional.of(inApproval(2, null)));
+        ApprovalSystemPort approval = mock(ApprovalSystemPort.class);
+        ApprovalStartedHandler handler = new ApprovalStartedHandler(repo, approval);
+
+        handler.handle(new LoiApprovalStartedEvent("LOI-H1", 1));
+
+        verify(approval, never()).startFlow(any(), eq(1));
+    }
+
+    @Test
+    void callbackArrivedBeforeHandlerSaves_skipsRecord() {
+        LoiApplicationRepository repo = mock(LoiApplicationRepository.class);
+        LoiApplicationDO a = inApproval(1, null);
+        when(repo.findById(LoiApplyId.of("LOI-H1"))).thenReturn(Optional.of(a));
+        ApprovalSystemPort approval = mock(ApprovalSystemPort.class);
+        when(approval.startFlow("LOI-H1", 1)).thenAnswer(inv -> {
+            // 模拟 0ms 同步回执：startFlow 返回前回调已落库（状态变 APPROVED）
+            a.recordApprovalFlowId("F1");
+            a.onApprovalPassed();
+            return "F1";
+        });
+        ApprovalStartedHandler handler = new ApprovalStartedHandler(repo, approval);
+
+        handler.handle(new LoiApprovalStartedEvent("LOI-H1", 1));
+        // 不抛异常即通过：handler 不应在回执已到达时用陈旧副本覆盖状态
+    }
 }

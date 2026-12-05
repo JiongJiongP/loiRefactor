@@ -26,4 +26,18 @@ class MarginAccountDomainServiceTest {
         verify(port).openAccount("MA001", "客户A");
         verify(port).deposit("MA001", new BigDecimal("100000"), "CNY");
     }
+
+    @Test
+    void openAndDeposit_depositedAccount_sameAmount_isIdempotentNoop() {
+        MarginMiddlePlatformPort port = mock(MarginMiddlePlatformPort.class);
+        MarginAccountDomainService svc = new MarginAccountDomainService(port);
+
+        MarginAccountDO account = MarginAccountDO.open("MA002", "客户A");
+        svc.openAndDeposit(account, new BigDecimal("100000"), "CNY");
+        svc.openAndDeposit(account, new BigDecimal("100000"), "CNY");
+
+        assertThat(account.getStatus()).isEqualTo(MarginAccountStatus.DEPOSITED);
+        verify(port).openAccount("MA002", "客户A");
+        verify(port).deposit("MA002", new BigDecimal("100000"), "CNY");
+    }
 }

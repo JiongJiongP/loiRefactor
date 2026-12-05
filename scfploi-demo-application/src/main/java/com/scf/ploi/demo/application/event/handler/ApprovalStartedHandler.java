@@ -2,6 +2,7 @@ package com.scf.ploi.demo.application.event.handler;
 
 import com.scf.ploi.demo.application.event.DomainEventHandler;
 import com.scf.ploi.demo.domain.loi.event.LoiApprovalStartedEvent;
+import com.scf.ploi.demo.domain.loi.model.ApplyStatus;
 import com.scf.ploi.demo.domain.loi.model.LoiApplicationDO;
 import com.scf.ploi.demo.domain.loi.model.LoiApplyId;
 import com.scf.ploi.demo.domain.loi.port.ApprovalSystemPort;
@@ -16,7 +17,9 @@ import java.util.Optional;
 /**
  * LoiApprovalStarted 处理器：调审批流系统创建流程。
  * 幂等（设计文档 §10）：outbox 行 ID 负责投递去重；下游幂等键 = applyNo + approvalRound——
- * 本轮已回填 approvalFlowId 则跳过；退回发起人/审核回滚后新一轮（round+1）flowId 为空，再次调用。
+ * ① 过期轮次事件（round 与聚合当前轮不一致）直接跳过；
+ * ② 本轮已回填 approvalFlowId 则跳过；
+ * ③ startFlow 后重载聚合再回填：mock 0ms 同步完成时回执先于本处理器落库，不得用陈旧副本覆盖状态。
  */
 @Component
 public class ApprovalStartedHandler implements DomainEventHandler<LoiApprovalStartedEvent> {
@@ -40,14 +43,26 @@ public class ApprovalStartedHandler implements DomainEventHandler<LoiApprovalSta
             return;
         }
         LoiApplicationDO loi = found.get();
-        if (loi.getApprovalRound() == event.getApprovalRound() && loi.getApprovalFlowId() != null) {
+        if (loi.getApprovalRound() != event.getApprovalRound()) {
+            log.info("过期轮次的审批发起事件，跳过：{} eventRound={} currentRound={}",
+                    event.getApplyNo(), event.getApprovalRound(), loi.getApprovalRound());
+            return;
+        }
+        if (loi.getApprovalFlowId() != null) {
             log.info("本轮审批流已创建，幂等跳过：{} round={}", event.getApplyNo(), event.getApprovalRound());
             return;
         }
-        log.info("创建审批流：{} round={} 当前flowId={}", event.getApplyNo(), event.getApprovalRound(),
-                loi.getApprovalFlowId());
+        log.info("创建审批流：{} round={}", event.getApplyNo(), event.getApprovalRound());
         String flowId = approvalSystem.startFlow(event.getApplyNo(), event.getApprovalRound());
-        loi.recordApprovalFlowId(flowId);
-        repository.save(loi);
+
+        // 重载后再回填：外部调用期间状态可能已被回执改变（如 0ms 同步完成的 mock）
+        Optional<LoiApplicationDO> refreshed = repository.findById(LoiApplyId.of(event.getApplyNo()));
+        if (refreshed.isPresent() && refreshed.get().getStatus() == ApplyStatus.IN_APPROVAL
+                && refreshed.get().getApprovalFlowId() == null) {
+            refreshed.get().recordApprovalFlowId(flowId);
+            repository.save(refreshed.get());
+        } else {
+            log.warn("审批回执先于投递到达或已回填，跳过回填：{}", event.getApplyNo());
+        }
     }
 }

@@ -82,7 +82,7 @@ class MasterContractRequestedHandlerTest {
     }
 
     @Test
-    void staleJobRequestId_submitsAnyway() {
+    void staleJobRequestId_skips() {
         LoiApplicationRepository repo = mock(LoiApplicationRepository.class);
         LoiApplicationDO a = mcGenerating(true);
         when(repo.findById(LoiApplyId.of("LOI-H2"))).thenReturn(Optional.of(a));
@@ -91,6 +91,6 @@ class MasterContractRequestedHandlerTest {
 
         handler.handle(new MasterContractRequestedEvent("LOI-H2", "STALE-ID"));
 
-        verify(job).submit("LOI-H2", "STALE-ID");
+        verify(job, never()).submit(any(), any());
     }
 }

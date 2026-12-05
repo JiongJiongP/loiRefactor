@@ -88,8 +88,9 @@ class AcceptLoiApplicationServiceTest {
         when(risk.check(org.mockito.ArgumentMatchers.eq("LOI-A1"), any(CustomerInfo.class)))
                 .thenReturn(RiskCheckResult.pass());
         MarginAppService margin = mock(MarginAppService.class);
-        org.mockito.Mockito.doThrow(new BusinessException(
-                com.scf.ploi.demo.domain.shared.ErrorCode.MARGIN_FAILED, "入金失败"))
+        // 真实链路：general 上下文抛自己的异常码，受理用例必须翻译为 MARGIN_FAILED
+        org.mockito.Mockito.doThrow(new com.scf.ploi.general.domain.BusinessException(
+                com.scf.ploi.general.domain.ErrorCode.MARGIN_DEPOSIT_FAILED, "入金失败"))
                 .when(margin).openAndDeposit(any(), any(), any(), any());
         AcceptLoiApplicationService svc = new AcceptLoiApplicationService(
                 repo, risk, margin, mock(OperationLogPort.class));
@@ -101,19 +102,19 @@ class AcceptLoiApplicationServiceTest {
     }
 
     @Test
-    void accept_alreadyAccepted_throws() {
+    void accept_alreadyAccepted_throwsWithoutExternalCalls() {
         LoiApplicationRepository repo = mock(LoiApplicationRepository.class);
         LoiApplicationDO a = submitted();
         a.accept(OP, RiskCheckResult.pass());
         when(repo.findById(LoiApplyId.of("LOI-A1"))).thenReturn(Optional.of(a));
         RiskSystemPort risk = mock(RiskSystemPort.class);
-        when(risk.check(org.mockito.ArgumentMatchers.eq("LOI-A1"), any(CustomerInfo.class)))
-                .thenReturn(RiskCheckResult.pass());
         MarginAppService margin = mock(MarginAppService.class);
         AcceptLoiApplicationService svc = new AcceptLoiApplicationService(
                 repo, risk, margin, mock(OperationLogPort.class));
 
         assertThatThrownBy(() -> svc.accept("LOI-A1", OP))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        verify(risk, never()).check(any(), any());
+        verify(margin, never()).openAndDeposit(any(), any(), any(), any());
     }
 }
