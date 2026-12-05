@@ -44,6 +44,8 @@ public class ApprovalStartedHandler implements DomainEventHandler<LoiApprovalSta
             log.info("本轮审批流已创建，幂等跳过：{} round={}", event.getApplyNo(), event.getApprovalRound());
             return;
         }
+        log.info("创建审批流：{} round={} 当前flowId={}", event.getApplyNo(), event.getApprovalRound(),
+                loi.getApprovalFlowId());
         String flowId = approvalSystem.startFlow(event.getApplyNo(), event.getApprovalRound());
         loi.recordApprovalFlowId(flowId);
         repository.save(loi);

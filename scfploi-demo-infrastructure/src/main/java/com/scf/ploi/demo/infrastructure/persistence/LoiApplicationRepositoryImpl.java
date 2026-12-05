@@ -36,10 +36,34 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
             po.setUpdateTime(LocalDateTime.now());
             mapper.insert(po);
         } else {
-            po.setId(existing.getId());
-            po.setCreateTime(existing.getCreateTime());
-            po.setUpdateTime(LocalDateTime.now());
-            mapper.updateById(po);
+            // updateById 默认跳过 null 字段——聚合清空 flowId/remark 等必须真正写库，故全列显式 set
+            com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<LoiApplicationPO> uw =
+                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+            uw.eq("apply_no", a.getId().getValue())
+                    .set("status", po.getStatus())
+                    .set("customer_no", po.getCustomerNo())
+                    .set("customer_name", po.getCustomerName())
+                    .set("amount", po.getAmount())
+                    .set("currency", po.getCurrency())
+                    .set("start_date", po.getStartDate())
+                    .set("end_date", po.getEndDate())
+                    .set("guarantee_type", po.getGuaranteeType())
+                    .set("channel", po.getChannel())
+                    .set("signing_element_no", po.getSigningElementNo())
+                    .set("margin_account_no", po.getMarginAccountNo())
+                    .set("pre_apply_no", po.getPreApplyNo())
+                    .set("master_contract_no", po.getMasterContractNo())
+                    .set("approval_round", po.getApprovalRound())
+                    .set("approval_flow_id", po.getApprovalFlowId())
+                    .set("job_request_id", po.getJobRequestId())
+                    .set("job_submitted", po.getJobSubmitted())
+                    .set("remark", po.getRemark())
+                    .set("credit_use", po.getCreditUse())
+                    .set("repayment_source", po.getRepaymentSource())
+                    .set("credit_remark", po.getCreditRemark())
+                    .set("credit_confirmed", po.getCreditConfirmed())
+                    .set("update_time", LocalDateTime.now());
+            mapper.update(null, uw);
         }
     }
 

@@ -13,4 +13,21 @@ mybatis-plus:
     map-underscore-to-camel-case: true
   mapper-locations: classpath*:mapper/*.xml
 
-# demo.* 前缀：外部系统 mock 的行为配置（Task 7 / Task 15 使用）
+# demo.* 前缀：外部系统 mock 的行为配置（演示时可改这里切换分支）
+demo:
+  risk:
+    pass: true            # 风控是否通过（false 演示受理报错）
+  margin:
+    fail: false           # 账户中台入金是否失败（false 演示受理报错）
+  approval:
+    delay-ms: 3000        # mock 四岗审批自动完成延迟（<=0 同步完成）
+    auto-return: pass     # pass / toInitiator / toCustomer
+  job:
+    delay-ms: 3000        # mock 作业生成延迟（<=0 同步完成）
+    result: success       # success / fail（fail 演示生成失败→重发）
+    check-interval-ms: 30000  # 主合同状态检查定时任务间隔
+  core:
+    fail: false           # 核心下柜是否失败（true 演示下柜失败→审核回滚）
+  outbox:
+    dispatch-interval-ms: 5000   # outbox 投递间隔
+    retry-base-seconds: 2        # 指数退避基础秒数

@@ -105,12 +105,12 @@ public class MockApprovalSystem implements ApprovalSystemPort {
         }
     }
 
-    // 测试钩子（同包测试使用）
-    void setDelayMs(long delayMs) {
+    // 演示/测试钩子
+    public void setDelayMs(long delayMs) {
         this.delayMs = delayMs;
     }
 
-    void setAutoReturn(String autoReturn) {
+    public void setAutoReturn(String autoReturn) {
         this.autoReturn = autoReturn;
     }
 }

@@ -1,0 +1,180 @@
+# =============================================================
+# 保函 DDD 重构 DEMO 演示脚本（HTTP 请求序列）
+# 用法：启动应用后（mvn -pl scfploi-demo-boot -am spring-boot:run，
+#       或先 mvn -pl scfploi-demo-boot -am install 再从 scfploi-demo-boot 目录 spring-boot:run），
+#       用 REST Client（IDEA http client / curl / Postman）按顺序发送。
+# 公共头：客户经理操作需 X-ROLE: CUSTOMER_MANAGER；回调/渠道接口无需角色。
+# =============================================================
+
+### 环节 1：签约要素维护（客户经理）
+POST http://localhost:8080/signing-elements
+Content-Type: application/json
+X-ROLE: CUSTOMER_MANAGER
+
+{
+  "signingElementNo": "SE-DEMO-1",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "orgNo": "ORG-100",
+  "subjectNo": "SUB-100",
+  "creditLimit": 5000000,
+  "contractInstanceNo": "CT-001"
+}
+
+### 环节 1b：合同中心入站演示——查签约主体/机构（无角色）
+GET http://localhost:8080/signing-elements/SE-DEMO-1/parties
+
+### 环节 2：L601 三方渠道预申请（渠道 A 标准报文）
+POST http://localhost:8080/loi/pre-apply
+Content-Type: application/json
+
+{
+  "channelCode": "CHANNEL_A",
+  "channelBizNo": "DEMO-BIZ-A-1",
+  "body": {
+    "customerNo": "C001",
+    "customerName": "演示客户A",
+    "amount": "1000000",
+    "currency": "CNY",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01",
+    "guaranteeType": "履约保函",
+    "signingElementNo": "SE-DEMO-1",
+    "attachments": [{"fileName": "合同.pdf", "fileUrl": "http://img/1.pdf"}]
+  }
+}
+
+### 环节 2 分支：渠道 B 差异报文（金额分、日期 yyyyMMdd、附件 URL 列表）——前置层吸收差异
+POST http://localhost:8080/loi/pre-apply
+Content-Type: application/json
+
+{
+  "channelCode": "CHANNEL_B",
+  "channelBizNo": "DEMO-BIZ-B-1",
+  "body": {
+    "customerNo": "C001",
+    "customerName": "演示客户A",
+    "amtInFen": "100000000",
+    "startDateStr": "20261201",
+    "endDateStr": "20271201",
+    "guaranteeType": "履约保函",
+    "signingElementNo": "SE-DEMO-1",
+    "attachments": ["http://img/2.pdf"]
+  }
+}
+
+### 环节 2 分支：渠道 C 缺 tradeMode → 编排层扩展点报错 TRADE_MODE_REQUIRED
+POST http://localhost:8080/loi/pre-apply
+Content-Type: application/json
+
+{
+  "channelCode": "CHANNEL_C",
+  "channelBizNo": "DEMO-BIZ-C-1",
+  "body": {
+    "customerNo": "C001",
+    "customerName": "演示客户A",
+    "amount": "1000000",
+    "currency": "CNY",
+    "startDate": "2026-12-01",
+    "endDate": "2027-12-01",
+    "guaranteeType": "履约保函",
+    "signingElementNo": "SE-DEMO-1"
+  }
+}
+
+### 环节 3：背景审核通过（客户经理）——通过后预申请已确认、网银可见
+POST http://localhost:8080/loi/pre-applications/{上一步返回的preApplyNo}/review
+Content-Type: application/json
+X-ROLE: CUSTOMER_MANAGER
+
+{"operatorId": "RM001", "operatorName": "客户经理甲", "pass": true}
+
+### 分支：已确认的预申请再重推 → ILLEGAL_STATE 报错（业务规则）
+POST http://localhost:8080/loi/pre-apply
+Content-Type: application/json
+
+{"channelCode": "CHANNEL_A", "channelBizNo": "DEMO-BIZ-A-1", "body": {}}
+
+### 环节 4：网银发起正式申请（带 preApplyNo + 网银预开的保证金账号；预申请变已使用）
+POST http://localhost:8080/loi-applications
+Content-Type: application/json
+
+{
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": "1000000",
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "channel": "EBANK",
+  "signingElementNo": "SE-DEMO-1",
+  "marginAccountNo": "MA-DEMO-1",
+  "preApplyNo": "{上一步的preApplyNo}"
+}
+
+### 环节 5：受理（风控 + 账户中台开户入金；失败报错可重试）
+POST http://localhost:8080/loi-applications/{applyNo}/accept
+X-ROLE: CUSTOMER_MANAGER
+X-OPERATOR-ID: RM001
+X-OPERATOR-NAME: 客户经理甲
+
+### 环节 6：详情页确认补充信贷信息（已受理内普通动作）
+PUT http://localhost:8080/loi-applications/{applyNo}/credit-info
+Content-Type: application/json
+X-ROLE: CUSTOMER_MANAGER
+
+{"creditUse": "流动资金", "repaymentSource": "应收账款回款", "remark": "无",
+ "operatorId": "RM001", "operatorName": "客户经理甲"}
+
+### 可用动作查询（状态机驱动前端按钮渲染）
+GET http://localhost:8080/loi-applications/{applyNo}/actions
+
+### 环节 7：发起审批（outbox → 审批流 mock 自动四岗通过 → 回执）
+POST http://localhost:8080/loi-applications/{applyNo}/approval
+X-ROLE: CUSTOMER_MANAGER
+X-OPERATOR-ID: RM001
+X-OPERATOR-NAME: 客户经理甲
+
+### （等 demo.approval.delay-ms 毫秒后自动通过；也可直接把 application.yml 改成 pass+0ms）
+
+### 环节 8：发送作业生成主合同（outbox → 作业 mock；delay 后可查定时任务结果）
+POST http://localhost:8080/loi-applications/{applyNo}/master-contract
+X-ROLE: CUSTOMER_MANAGER
+X-OPERATOR-ID: RM001
+X-OPERATOR-NAME: 客户经理甲
+
+### 分支：作业失败 → 状态 MC_FAILED → 重发作业
+# application.yml demo.job.result 改 fail 后重发，或直接调用：
+POST http://localhost:8080/loi-applications/{applyNo}/master-contract/resend
+X-ROLE: CUSTOMER_MANAGER
+X-OPERATOR-ID: RM001
+X-OPERATOR-NAME: 客户经理甲
+
+### 分支：审核回滚（已审批/主合同生成失败/待下柜开立 → 已受理，改信贷信息重走审批）
+POST http://localhost:8080/loi-applications/{applyNo}/rollback
+Content-Type: application/json
+X-ROLE: CUSTOMER_MANAGER
+
+{"operatorId": "RM001", "operatorName": "客户经理甲", "remark": "要素有误"}
+
+### 环节 9：下柜放款（核心系统 → 终态已开立 → outbox 通知网银，唯一对外通知）
+POST http://localhost:8080/loi-applications/{applyNo}/book-issue
+X-ROLE: CUSTOMER_MANAGER
+X-OPERATOR-ID: RM001
+X-OPERATOR-NAME: 客户经理甲
+
+### 详情页 8 页签读模型
+GET http://localhost:8080/loi-applications/{applyNo}/detail
+
+### 开立管理列表
+GET http://localhost:8080/loi-applications
+
+### 预申请列表
+GET http://localhost:8080/loi-pre-applications
+
+### 票据 stub：复用 general 同一份保证金开户入金（共性下沉演示）
+POST http://localhost:8080/bill/margin/open-deposit
+Content-Type: application/json
+
+{"accountNo": "MA-BILL-1", "customerName": "票据客户", "amount": "2000000", "currency": "CNY"}

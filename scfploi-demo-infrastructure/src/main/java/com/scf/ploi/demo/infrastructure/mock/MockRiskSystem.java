@@ -31,4 +31,9 @@ public class MockRiskSystem implements RiskSystemPort {
     public RiskCheckResult queryResult(String applyNo) {
         return results.get(applyNo);
     }
+
+    /** 演示/测试钩子：切换风控通过与否（受理报错分支演示）。 */
+    public void setPass(boolean pass) {
+        this.pass = pass;
+    }
 }

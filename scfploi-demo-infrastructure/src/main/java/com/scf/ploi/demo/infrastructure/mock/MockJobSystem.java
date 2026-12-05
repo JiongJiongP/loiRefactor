@@ -49,4 +49,9 @@ public class MockJobSystem implements JobSystemPort {
     public JobQueryResult queryStatus(String applyNo, String jobRequestId) {
         return statuses.getOrDefault(jobRequestId, JobQueryResult.processing());
     }
+
+    /** 演示/测试钩子：切换作业生成成功/失败（失败→重发分支演示）。 */
+    public void setResult(String result) {
+        this.result = result;
+    }
 }

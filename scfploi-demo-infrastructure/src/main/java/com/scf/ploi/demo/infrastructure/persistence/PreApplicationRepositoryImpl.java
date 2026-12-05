@@ -42,7 +42,25 @@ public class PreApplicationRepositoryImpl implements PreApplicationRepository {
         if (existing == null) {
             mapper.insert(po);
         } else {
-            mapper.updateById(po);
+            // updateById 默认跳过 null 字段——聚合清空 reviewReason 等必须真正写库，故全列显式 set
+            com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PreApplicationPO> uw =
+                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+            uw.eq("id", p.getId().getValue())
+                    .set("channel_code", po.getChannelCode())
+                    .set("channel_biz_no", po.getChannelBizNo())
+                    .set("customer_no", po.getCustomerNo())
+                    .set("customer_name", po.getCustomerName())
+                    .set("amount", po.getAmount())
+                    .set("currency", po.getCurrency())
+                    .set("start_date", po.getStartDate())
+                    .set("end_date", po.getEndDate())
+                    .set("guarantee_type", po.getGuaranteeType())
+                    .set("attachments", po.getAttachments())
+                    .set("signing_element_no", po.getSigningElementNo())
+                    .set("status", po.getStatus())
+                    .set("used_by_apply_no", po.getUsedByApplyNo())
+                    .set("review_reason", po.getReviewReason());
+            mapper.update(null, uw);
         }
     }
 
