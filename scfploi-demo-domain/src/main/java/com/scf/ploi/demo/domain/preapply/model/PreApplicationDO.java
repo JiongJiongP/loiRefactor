@@ -82,6 +82,29 @@ public class PreApplicationDO {
         this.status = PreApplyStatus.USED;
     }
 
+    /** 仓储回灌（恢复路径）。 */
+    public static PreApplicationDO rehydrate(String id, String channelCode, String channelBizNo,
+                                             String customerNo, String customerName, String amount,
+                                             String currency, java.time.LocalDate start, java.time.LocalDate end,
+                                             String guaranteeType, List<Attachment> attachments,
+                                             String signingElementNo, String status, String usedByApplyNo,
+                                             String reviewReason) {
+        PreApplicationDO p = new PreApplicationDO();
+        p.id = PreApplyId.of(id);
+        p.channelCode = channelCode;
+        p.channelBizNo = channelBizNo;
+        p.customer = new CustomerInfo(customerNo, customerName);
+        p.amount = Money.of(amount, currency);
+        p.period = DateRange.of(start, end);
+        p.guaranteeType = guaranteeType;
+        p.attachments = attachments == null ? new ArrayList<>() : new ArrayList<>(attachments);
+        p.signingElementNo = signingElementNo;
+        p.status = PreApplyStatus.valueOf(status);
+        p.usedByApplyNo = usedByApplyNo;
+        p.reviewReason = reviewReason;
+        return p;
+    }
+
     private void guard(boolean ok, String message) {
         if (!ok) {
             throw new BusinessException(ErrorCode.ILLEGAL_STATE, message);

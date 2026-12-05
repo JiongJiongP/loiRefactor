@@ -181,6 +181,35 @@ public class LoiApplicationDO {
 
     // ===== 事件收集 =====
 
+    /** 仓储回灌（恢复路径，不破坏状态封装的唯一入口）。 */
+    public static LoiApplicationDO rehydrate(String id, String status, String customerNo, String customerName,
+                                             String amount, String currency, java.time.LocalDate start,
+                                             java.time.LocalDate end, String guaranteeType, String channel,
+                                             String signingElementNo, String marginAccountNo, String preApplyNo,
+                                             String masterContractNo, int approvalRound, String approvalFlowId,
+                                             String jobRequestId, String remark, String creditUse,
+                                             String repaymentSource, String creditRemark, boolean creditInfoConfirmed) {
+        LoiApplicationDO a = new LoiApplicationDO();
+        a.id = LoiApplyId.of(id);
+        a.status = ApplyStatus.valueOf(status);
+        a.customer = new CustomerInfo(customerNo, customerName);
+        a.amount = Money.of(amount, currency);
+        a.period = DateRange.of(start, end);
+        a.guaranteeType = guaranteeType;
+        a.channel = Channel.valueOf(channel);
+        a.signingElement = signingElementNo == null ? null : new SigningElementRef(signingElementNo);
+        a.marginAccount = marginAccountNo == null ? null : new MarginAccountRef(marginAccountNo);
+        a.preApplyNo = preApplyNo;
+        a.masterContractNo = masterContractNo;
+        a.approvalRound = approvalRound;
+        a.approvalFlowId = approvalFlowId;
+        a.jobRequestId = jobRequestId;
+        a.remark = remark;
+        a.creditInfo = new SupplementaryCreditInfo(creditUse, repaymentSource, creditRemark);
+        a.creditInfoConfirmed = creditInfoConfirmed;
+        return a;
+    }
+
     public List<DomainEvent> popEvents() {
         List<DomainEvent> snapshot = new ArrayList<>(events);
         events.clear();
