@@ -12,6 +12,8 @@ public enum ErrorCode {
     DUPLICATE_PUSH,
     RISK_FAILED,
     MARGIN_FAILED,
+    /** 客户系统已确认预申请中的客户号不存在。 */
+    CUSTOMER_NOT_FOUND,
     CUSTOMER_MISMATCH,
     SIGNING_ELEMENT_MISSING,
     DATA_NOT_FOUND,

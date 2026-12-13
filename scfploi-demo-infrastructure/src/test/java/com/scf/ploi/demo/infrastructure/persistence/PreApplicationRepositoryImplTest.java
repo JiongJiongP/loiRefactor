@@ -11,6 +11,7 @@ import com.scf.ploi.demo.domain.shared.Operator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,8 @@ class PreApplicationRepositoryImplTest {
 
     @Autowired
     private PreApplicationRepositoryImpl repository;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private PreApplicationDO newPending(String id, String channelCode, String channelBizNo) {
         return PreApplicationDO.apply(PreApplyId.of(id), channelCode, channelBizNo,
@@ -69,5 +72,18 @@ class PreApplicationRepositoryImplTest {
         PreApplicationDO loaded = repository.findByChannelBizNo("CHANNEL_A", "BIZ-002")
                 .orElseThrow(AssertionError::new);
         assertThat(loaded.getStatus()).isEqualTo(PreApplyStatus.CONFIRMED);
+    }
+
+    /** 读取旧附件串和空申请时间，确认存量申请仍可恢复。 */
+    @Test
+    void findById_readsLegacyAttachments() {
+        PreApplicationDO pending = newPending("PRE-T3", "CHANNEL_A", "BIZ-003");
+        repository.save(pending);
+        jdbcTemplate.update("UPDATE t_pre_application SET attachments = ? WHERE id = ?",
+                "合同.pdf|http://img/1.pdf,申请书.pdf|http://img/2.pdf", pending.getId().getValue());
+
+        PreApplicationDO loaded = repository.findById(pending.getId()).orElseThrow(AssertionError::new);
+        assertThat(loaded.getApplicationTime()).isNull();
+        assertThat(loaded.getAttachments()).containsExactlyElementsOf(pending.getAttachments());
     }
 }

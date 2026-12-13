@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.ToString;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 
 /**
  * 三方预申请持久化对象（t_pre_application）。
@@ -23,6 +25,8 @@ public class PreApplicationPO {
     private String channelCode;
     /** 幂等键之二：渠道业务流水号 */
     private String channelBizNo;
+    /** 接入方申请时间，存量记录允许为空。 */
+    private OffsetDateTime applicationTime;
     private String customerNo;
     private String customerName;
     private BigDecimal amount;
@@ -30,7 +34,8 @@ public class PreApplicationPO {
     private LocalDate startDate;
     private LocalDate endDate;
     private String guaranteeType;
-    /** 附件序列化：逗号分隔的 fileName|fileUrl */
+    /** 文件引用或历史附件的序列化结果，可能含下载校验码。 */
+    @ToString.Exclude
     private String attachments;
     private String signingElementNo;
     private String status;

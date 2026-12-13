@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS t_pre_application (
     id               VARCHAR(40)  PRIMARY KEY,
     channel_code     VARCHAR(20)  NOT NULL,
     channel_biz_no   VARCHAR(64)  NOT NULL,
+    -- 接入方申请时间，保留时区偏移；历史数据允许为空。
+    application_time TIMESTAMP(9) WITH TIME ZONE,
     customer_no      VARCHAR(32),
     customer_name    VARCHAR(128),
     amount           DECIMAL(18, 2),

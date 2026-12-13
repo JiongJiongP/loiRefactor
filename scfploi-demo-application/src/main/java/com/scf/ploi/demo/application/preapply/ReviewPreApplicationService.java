@@ -19,11 +19,19 @@ public class ReviewPreApplicationService {
     private final PreApplicationRepository repository;
     private final OperationLogPort operationLog;
 
+    /** 注入预申请仓储和操作审计端口。 */
     public ReviewPreApplicationService(PreApplicationRepository repository, OperationLogPort operationLog) {
         this.repository = repository;
         this.operationLog = operationLog;
     }
 
+    /** 接收接口传来的操作员信息，在审核事务内构造领域操作员。 */
+    @Transactional
+    public void review(String preApplyNo, String operatorId, String operatorName, Boolean pass, String reason) {
+        review(preApplyNo, new Operator(operatorId, operatorName), pass, reason);
+    }
+
+    /** 校验审核结论，由聚合完成状态迁移，审核结果与审计流水同事务写入。 */
     @Transactional
     public void review(String preApplyNo, Operator op, Boolean pass, String reason) {
         if (pass == null) {

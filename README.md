@@ -63,17 +63,20 @@
 
 ## 三、三板斧管道（L601 渠道 if-else 的解法）
 
+从 [LoiPreApplicationController.preApply 读懂 L601 的 DDD 重构](docs/l601-pre-apply-ddd.md)，跟随一笔渠道 B 的申请了解命令转换、渠道扩展、聚合状态迁移与结果通知。
+
 ```
-L601 入口
-  →【前置层】ChannelResolver 按接入方编码取渠道适配器
-        ChannelAAdapter / ChannelBAdapter / ChannelCAdapter
-        报文解析、字段映射、单位/日期/附件归一 —— 差异全部关在适配器内
-  →【标准层】StandardPreApplyPipeline（唯一，所有渠道共用）
-        幂等检查 → 新推/重推路由 → 标准校验 → 构造聚合落库
-  →【编排层】ChannelExtPoint 扩展点（默认空实现）
-        个别渠道的个性化需求以插件挂载（如 C 渠道 tradeMode 必填校验）
-新增渠道 = 新增一个适配器 +（可选）扩展点，主流程零改动，且不影响其他产品。
+L601 入口接收所有渠道共用的 L601PreApplyVO
+  →【前置层】L601PreApplyAssembler 按原始单位组装 PreApplyCommand
+  →【标准层】ChannelHandlerRegistry 选定处理器，StandardPreApplyPrepareService 准备公共上下文
+  →【编排层】ChannelPreApplyHandler.process 按需组合项目、合同与附件服务
+        B 通过端口补充接入方资料，C 校验交易方式并使用专属下载
+  →【标准层】StandardPreApplyProcessService 统一核对补充资料、业务金额和附件，补齐申请要素
+  →【标准层】SavePreApplicationService.save 在事务中完成查重、首推或重推、保存及审计
+  →【编排层】保存事务提交后按需通知（仅 B、C 注册），所有渠道返回预申请号和状态
 ```
+
+项目查询由 A、B 复用，合同查询由 A、C 复用。客户查询、外呼、下载、项目和合同查询、业务金额核对、要素补充及通知使用日志或示例数据演示。运行演示脚本无需接入外部服务。
 
 ## 四、关键机制
 
@@ -97,7 +100,7 @@ L601 入口
 | 痛点 | DEMO 演示 | 预期收益 |
 |---|---|---|
 | 1 把控缺失 | 打开 `LoiApplicationDO` 看动作即知全流程；`/actions` 接口驱动前端按钮 | 新人半天读懂产品，越界操作被 guard 挡下 |
-| 2 if-else 散列 | A/B/C 三渠道差异报文 + 个性化插件，主流程零 if-else | 接入方变化只动一个适配器，不影响其他产品 |
+| 2 if-else 散列 | A/B/C 共用报文，演示同字段的单位差异和增量字段 | 渠道处理器组合公共服务，适配器实现外部调用 |
 | 3 共性重复 | 票据 stub 与保函共用 general 的保证金"开户+入金" | 共性一处维护、一处测试 |
 | — 可靠副作用 | outbox 重试演示（handler 失败自动退避） | 通知/外呼不丢不重 |
 | — 失败可控 | 风控不通过/作业失败/审批退回/审核回滚均有显式状态与路径 | 长流程每个失败点都有归宿 |

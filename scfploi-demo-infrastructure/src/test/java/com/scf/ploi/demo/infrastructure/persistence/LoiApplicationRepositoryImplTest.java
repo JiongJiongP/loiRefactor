@@ -39,10 +39,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class LoiApplicationRepositoryImplTest {
 
+    /** 仓储集成测试使用真实的 MyBatis 接口和预申请持久化转换器。 */
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @MapperScan("com.scf.ploi.demo.infrastructure.persistence")
-    @Import({LoiApplicationRepositoryImpl.class, PreApplicationRepositoryImpl.class, OperationLogRepositoryImpl.class})
+    @Import({LoiApplicationRepositoryImpl.class, PreApplicationRepositoryImpl.class,
+            PreApplicationConverter.class, OperationLogRepositoryImpl.class})
     static class InfraTestConfig {
     }
 

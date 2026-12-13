@@ -9,6 +9,11 @@
 - 完整设计见 [docs/2026-12-05-scfploi-ddd-demo-design.md](docs/2026-12-05-scfploi-ddd-demo-design.md)
 - 生产落地做法（坑、迁移顺序）见 [docs/implementation-guide.md](docs/implementation-guide.md)
 
+## DEMO 实现约定
+
+- 优先展示 DDD 分层、职责和业务步骤的调用顺序。除非用户明确要求具体实现，新增业务细节和外部系统交互默认用有业务含义的方法记录中文日志占位，避免为演示额外维护模拟数据、配置或外部依赖。
+- 注释和日志要明确标注演示占位及默认结果，避免打印客户信息、文件校验码等敏感内容。保留可运行主流程和已有的核心校验、状态迁移、失败分支。
+
 ## 技术栈
 
 - Java 8 字节码（`maven.compiler.release=8`），构建环境 JDK 17 + Maven 3.9
@@ -43,12 +48,15 @@ scfploi-ddd-demo/           聚合工程（packaging=pom）
 
 分层职责一句话：adapter 只做报文与角色；application 只做编排与外呼；domain 只做规则与状态；infrastructure 只做 IO。
 
+对象转换命名约定：adapter 使用 `Assembler` 组装接口报文与应用命令，infrastructure 使用 `Converter` 转换领域对象与持久化对象，`Mapper` 专用于 MyBatis 数据访问接口。
+
 ## 核心机制（改动前必读）
 
 - **两个聚合、两张状态机**：`PreApplication`（三方预申请）与 `LoiApplication`（开立申请主状态机）。状态机是编排的**唯一事实来源**，动作 = guard + 迁移 + 事件，迁移表静态可查。
 - **新增动作必须改迁移表**：`LoiApplicationDO.allowedActions` + 对应动作方法。
 - **领域事件仅 3 个**：`LoiApprovalStarted`、`MasterContractRequested`、`LoiIssued`。事件与业务同一事务落 outbox，后台可靠投递、指数退避、死信告警。
-- **三板斧管道**（L601 渠道 if-else 的解法）：前置层（ChannelResolver 选适配器）→ 标准层（StandardPreApplyPipeline，全渠道共用）→ 编排层（ChannelExtPoint 扩展点，默认空实现）。新增渠道 = 新增适配器 +（可选）扩展点，主流程零改动。
+- **三板斧管道**（L601 统一预申请）：`L601PreApplyAssembler` 组装 `PreApplyCommand`。在 `application.preapply` 中，`ChannelHandlerRegistry` 只路由一次。`StandardPreApplyPrepareService.prepare` 统一校验、标准化、查询客户和关联信息、处理通用附件。每笔申请独享的 `PreApplyContext` 依次交给 `ChannelPreApplyHandler.process`、`StandardPreApplyProcessService.process` 和 `SavePreApplicationService.save`。保存事务包含查重、状态迁移、写库和审计。提交后由 `PreApplyNotifyService.notifyIfRequired` 按已保存聚合的渠道编码查找可选通知动作。
+- **新增接入方**：在应用层注册 `ChannelPreApplyHandler`，按需组合项目、合同、附件等服务。所有渠道必经的步骤放在标准预处理或渠道补充后的标准业务服务。外部调用通过端口交给基础设施 Adapter，避免传递整个上下文。专属下载通过 `usesCustomDownload` 替代通用下载，仅需额外回执的渠道注册 `PreApplyNotifyAction`，其他渠道直接返回标准响应，无需空实现。
 - **共享上下文 general**：只放跨产品稳定共性，渠道差异/产品个性化一律不进 general。
 - **防腐层**：每个外部系统一个 port + 独立 DTO，边界处翻译成领域模型。
 - **定时任务只触发用例**，迁移由聚合决定；读模型查询服务直查，不加载聚合。
@@ -87,6 +95,6 @@ mvn -f scfploi-demo-boot/pom.xml spring-boot:run # 启动（H2 内存库）
 ## 文档指引
 
 - 想改/加业务规则 → 先读 domain 包与状态机迁移表
-- 想改/加渠道接入 → 先读 application 的三板斧管道与 infrastructure 的渠道适配器
+- 想改/加渠道接入 → 先读 application.preapply 内的管道与渠道处理器，外部调用再看 infrastructure 的适配器
 - 想改/加外部系统对接 → 先读 infrastructure 防腐层与 application 端口
 - 想落到生产 → 先读 [docs/implementation-guide.md](docs/implementation-guide.md)

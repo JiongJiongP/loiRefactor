@@ -24,61 +24,96 @@ X-ROLE: CUSTOMER_MANAGER
 ### 环节 1b：合同中心入站演示——查签约主体/机构（无角色）
 GET http://localhost:8080/signing-elements/SE-DEMO-1/parties
 
-### 环节 2：L601 三方渠道预申请（渠道 A 标准报文）
+### 环节 2：L601 三方渠道预申请（渠道 A 复用项目和合同查询）
 POST http://localhost:8080/loi/pre-apply
 Content-Type: application/json
 
 {
   "channelCode": "CHANNEL_A",
-  "channelBizNo": "DEMO-BIZ-A-1",
-  "body": {
-    "customerNo": "C001",
-    "customerName": "演示客户A",
-    "amount": "1000000",
-    "currency": "CNY",
-    "startDate": "2026-12-01",
-    "endDate": "2027-12-01",
-    "guaranteeType": "履约保函",
-    "signingElementNo": "SE-DEMO-1",
-    "attachments": [{"fileName": "合同.pdf", "fileUrl": "http://img/1.pdf"}]
-  }
+  "applicationId": "DEMO-BIZ-A-1",
+  "applicationTime": "2026-12-01T09:30:00+08:00",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": 1000000,
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "signingElementNo": "SE-DEMO-1",
+  "attachments": [
+    {
+      "fileId": "demo-file-1",
+      "downloadVerificationCode": "demo-check-1"
+    }
+  ]
 }
 
-### 环节 2 分支：渠道 B 差异报文（金额分、日期 yyyyMMdd、附件 URL 列表）——前置层吸收差异
+### 环节 2 分支：渠道 B 按分计价，复用项目查询并使用关联客户号补充基本信息
 POST http://localhost:8080/loi/pre-apply
 Content-Type: application/json
 
 {
   "channelCode": "CHANNEL_B",
-  "channelBizNo": "DEMO-BIZ-B-1",
-  "body": {
-    "customerNo": "C001",
-    "customerName": "演示客户A",
-    "amtInFen": "100000000",
-    "startDateStr": "20261201",
-    "endDateStr": "20271201",
-    "guaranteeType": "履约保函",
-    "signingElementNo": "SE-DEMO-1",
-    "attachments": ["http://img/2.pdf"]
-  }
+  "applicationId": "DEMO-BIZ-B-1",
+  "applicationTime": "2026-12-01T09:30:00+08:00",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": 100000000,
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "signingElementNo": "SE-DEMO-1",
+  "attachments": [
+    {
+      "fileId": "demo-file-2",
+      "downloadVerificationCode": "demo-check-2"
+    }
+  ]
 }
 
-### 环节 2 分支：渠道 C 缺 tradeMode → 编排层扩展点报错 TRADE_MODE_REQUIRED
+### 环节 2 分支：渠道 C 缺 extensions.tradeMode → 处理器拒绝申请，返回 TRADE_MODE_REQUIRED
 POST http://localhost:8080/loi/pre-apply
 Content-Type: application/json
 
 {
   "channelCode": "CHANNEL_C",
-  "channelBizNo": "DEMO-BIZ-C-1",
-  "body": {
-    "customerNo": "C001",
-    "customerName": "演示客户A",
-    "amount": "1000000",
-    "currency": "CNY",
-    "startDate": "2026-12-01",
-    "endDate": "2027-12-01",
-    "guaranteeType": "履约保函",
-    "signingElementNo": "SE-DEMO-1"
+  "applicationId": "DEMO-BIZ-C-1",
+  "applicationTime": "2026-12-01T09:30:00+08:00",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": 1000000,
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "signingElementNo": "SE-DEMO-1"
+}
+
+### 环节 2 分支：渠道 C 补齐交易方式后查询合同并执行专属下载，跳过通用下载
+POST http://localhost:8080/loi/pre-apply
+Content-Type: application/json
+
+{
+  "channelCode": "CHANNEL_C",
+  "applicationId": "DEMO-BIZ-C-1",
+  "applicationTime": "2026-12-01T09:30:00+08:00",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": 1000000,
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "signingElementNo": "SE-DEMO-1",
+  "attachments": [
+    {
+      "fileId": "demo-file-c",
+      "downloadVerificationCode": "demo-check-c"
+    }
+  ],
+  "extensions": {
+    "tradeMode": "进口信用证"
   }
 }
 
@@ -95,18 +130,22 @@ Content-Type: application/json
 
 {
   "channelCode": "CHANNEL_A",
-  "channelBizNo": "DEMO-BIZ-A-1",
-  "body": {
-    "customerNo": "C001",
-    "customerName": "演示客户A",
-    "amount": "1000000",
-    "currency": "CNY",
-    "startDate": "2026-12-01",
-    "endDate": "2027-12-01",
-    "guaranteeType": "履约保函",
-    "signingElementNo": "SE-DEMO-1",
-    "attachments": [{"fileName": "合同.pdf", "fileUrl": "http://img/1.pdf"}]
-  }
+  "applicationId": "DEMO-BIZ-A-1",
+  "applicationTime": "2026-12-01T09:30:00+08:00",
+  "customerNo": "C001",
+  "customerName": "演示客户A",
+  "amount": 1000000,
+  "currency": "CNY",
+  "startDate": "2026-12-01",
+  "endDate": "2027-12-01",
+  "guaranteeType": "履约保函",
+  "signingElementNo": "SE-DEMO-1",
+  "attachments": [
+    {
+      "fileId": "demo-file-1",
+      "downloadVerificationCode": "demo-check-1"
+    }
+  ]
 }
 
 ### 环节 4：网银发起正式申请（带 preApplyNo + 网银预开的保证金账号；预申请变已使用）

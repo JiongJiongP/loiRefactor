@@ -1,9 +1,11 @@
 package com.scf.ploi.demo.boot;
 
-import com.scf.ploi.demo.api.dto.L601RequestDTO;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scf.ploi.demo.adapter.assembler.L601PreApplyAssembler;
 import com.scf.ploi.demo.api.dto.SubmitLoiApplicationRequestDTO;
-import com.scf.ploi.demo.application.channel.PreApplyResultDTO;
-import com.scf.ploi.demo.application.channel.StandardPreApplyPipeline;
+import com.scf.ploi.demo.api.vo.L601PreApplyVO;
+import com.scf.ploi.demo.application.preapply.PreApplyResultDTO;
+import com.scf.ploi.demo.application.preapply.StandardPreApplyPipeline;
 import com.scf.ploi.demo.application.loi.AcceptLoiApplicationService;
 import com.scf.ploi.demo.application.loi.BookAndIssueService;
 import com.scf.ploi.demo.application.loi.CheckMasterContractService;
@@ -36,14 +38,23 @@ import com.scf.ploi.general.domain.model.SigningElementDO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.Map;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 端到端集成测试：真实 Spring 上下文 + 全部用例串联，覆盖主链路与关键分支。
@@ -52,6 +63,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 断言用 awaitStatus 轮询；作业 mock 同步完成；outbox 手动 dispatchOnce；
  * 定时任务间隔钉大（认领机制已防并发重复投递，此为双保险）。
  */
+@AutoConfigureMockMvc
 @SpringBootTest(properties = {
         "demo.approval.delay-ms=50",
         "demo.job.delay-ms=0",
@@ -66,8 +78,15 @@ class LoiFullFlowTest {
 
     @Autowired
     private SigningElementAppService signingService;
+    /** 直接调用预申请管道以验证领域异常。 */
     @Autowired
     private StandardPreApplyPipeline pipeline;
+    @Autowired
+    private L601PreApplyAssembler assembler;
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
     @Autowired
     private ReviewPreApplicationService reviewService;
     @Autowired
@@ -117,21 +136,101 @@ class LoiFullFlowTest {
                 "ORG1", "SUB1", new BigDecimal("500000"), "CT001"));
     }
 
-    private PreApplyResultDTO pushPreApply(String channelCode, String channelBizNo, String signingElementNo) {
-        L601RequestDTO req = new L601RequestDTO();
+    /** 构造所有渠道共用的标准请求，具体场景可改写金额及渠道扩展字段。 */
+    private L601PreApplyVO preApplyRequest(String channelCode, String applicationId, String signingElementNo) {
+        L601PreApplyVO req = new L601PreApplyVO();
         req.setChannelCode(channelCode);
-        req.setChannelBizNo(channelBizNo);
-        Map<String, Object> body = new HashMap<>();
-        body.put("customerNo", "C001");
-        body.put("customerName", "客户A");
-        body.put("amount", "100000");
-        body.put("currency", "CNY");
-        body.put("startDate", "2026-12-01");
-        body.put("endDate", "2027-12-01");
-        body.put("guaranteeType", "履约保函");
-        body.put("signingElementNo", signingElementNo);
-        req.setBody(body);
-        return pipeline.execute(req);
+        req.setApplicationId(applicationId);
+        req.setApplicationTime(OffsetDateTime.parse("2026-12-01T09:30:00+08:00"));
+        req.setCustomerNo("C001");
+        req.setCustomerName("客户A");
+        req.setAmount(new BigDecimal("100000"));
+        req.setCurrency("CNY");
+        req.setStartDate(LocalDate.of(2026, 12, 1));
+        req.setEndDate(LocalDate.of(2027, 12, 1));
+        req.setGuaranteeType("履约保函");
+        req.setSigningElementNo(signingElementNo);
+        return req;
+    }
+
+    /** 使用与 Controller 相同的组装器生成命令，直接调用管道以断言领域错误。 */
+    private PreApplyResultDTO pushPreApply(String channelCode, String channelBizNo, String signingElementNo) {
+        L601PreApplyVO request = preApplyRequest(channelCode, channelBizNo, signingElementNo);
+        return pipeline.execute(assembler.toCommand(request));
+    }
+
+    /** 从真正的 HTTP 入口验证，两个渠道提交相同字段，金额按各自单位入库。 */
+    @Test
+    void l601_sameContractPreservesTimeAndAttachment() throws Exception {
+        L601PreApplyVO request = preApplyRequest("CHANNEL_A", "IT-L601-SHARED", "SE-L601");
+        L601PreApplyVO.AttachmentVO file = new L601PreApplyVO.AttachmentVO();
+        file.setFileId("file|123");
+        file.setDownloadVerificationCode("demo,verification|123");
+        request.setAttachments(Collections.singletonList(file));
+
+        postPreApply(request).andExpect(jsonPath("$.code").value("SUCCESS"));
+        request.setChannelCode("CHANNEL_B");
+        postPreApply(request).andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.downloadVerificationCode").doesNotExist());
+
+        PreApplicationDO a = preRepository.findByChannelBizNo("CHANNEL_A", request.getApplicationId())
+                .orElseThrow(AssertionError::new);
+        PreApplicationDO b = preRepository.findByChannelBizNo("CHANNEL_B", request.getApplicationId())
+                .orElseThrow(AssertionError::new);
+        assertThat(a.getAmount().getAmount()).isEqualByComparingTo("100000");
+        assertThat(b.getAmount().getAmount()).isEqualByComparingTo("1000");
+        assertThat(b.getApplicationTime().toInstant()).isEqualTo(request.getApplicationTime().toInstant());
+        assertThat(b.getAttachments()).singleElement().satisfies(attachment -> {
+            assertThat(attachment.getFileId()).isEqualTo(file.getFileId());
+            assertThat(attachment.getDownloadVerificationCode()).isEqualTo(file.getDownloadVerificationCode());
+        });
+    }
+
+    /** 渠道 C 的增量字段由对应处理器校验，缺失时不会创建预申请。 */
+    @Test
+    void l601_channelCUsesExtensions() throws Exception {
+        L601PreApplyVO request = preApplyRequest("CHANNEL_C", "IT-L601-EXT", "SE-L601");
+
+        postPreApply(request).andExpect(jsonPath("$.code").value("BUSINESS_ERROR"))
+                .andExpect(jsonPath("$.message").value(startsWith("TRADE_MODE_REQUIRED")));
+        assertThat(preRepository.findByChannelBizNo("CHANNEL_C", request.getApplicationId())).isEmpty();
+
+        request.setExtensions(Collections.singletonMap("tradeMode", "进口信用证"));
+        postPreApply(request).andExpect(jsonPath("$.code").value("SUCCESS"));
+    }
+
+    /** 附件和申请时间使用统一必填规则，缺失时均不会创建申请。 */
+    @Test
+    void l601_rejectsIncompleteAttachmentAndMissingTime() throws Exception {
+        L601PreApplyVO request = preApplyRequest("CHANNEL_A", "IT-L601-INVALID", "SE-L601");
+        L601PreApplyVO.AttachmentVO file = new L601PreApplyVO.AttachmentVO();
+        file.setFileId("file-123");
+        request.setAttachments(Collections.singletonList(file));
+
+        postPreApply(request).andExpect(jsonPath("$.message").value(startsWith("INVALID_PARAM")));
+        request.setAttachments(Collections.emptyList());
+        request.setApplicationTime(null);
+        postPreApply(request).andExpect(jsonPath("$.message").value(startsWith("INVALID_PARAM")));
+        assertThat(preRepository.findByChannelBizNo("CHANNEL_A", request.getApplicationId())).isEmpty();
+    }
+
+    /** 客户查询仅作日志占位，使用演示脚本之外的客户号也能提交并保留原客户号。 */
+    @Test
+    void l601_acceptsCustomerWithoutDemoRegistration() throws Exception {
+        L601PreApplyVO request = preApplyRequest("CHANNEL_A", "IT-L601-CUSTOMER", "SE-L601");
+        request.setCustomerNo("C999");
+
+        postPreApply(request).andExpect(jsonPath("$.code").value("SUCCESS"));
+        PreApplicationDO saved = preRepository.findByChannelBizNo("CHANNEL_A", request.getApplicationId())
+                .orElseThrow(AssertionError::new);
+        assertThat(saved.getCustomer().getCustomerNo()).isEqualTo("C999");
+    }
+
+    /** 按正式 JSON 契约调用 L601，保留响应断言给各个场景。 */
+    private ResultActions postPreApply(L601PreApplyVO request) throws Exception {
+        return mockMvc.perform(post("/loi/pre-apply").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isOk());
     }
 
     private String submit(String preApplyNo, String suffix, String signingElementNo) {

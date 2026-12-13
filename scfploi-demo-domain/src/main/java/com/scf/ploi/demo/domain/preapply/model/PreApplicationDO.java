@@ -9,6 +9,7 @@ import com.scf.ploi.demo.domain.shared.Money;
 import com.scf.ploi.demo.domain.shared.Operator;
 import lombok.Getter;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,6 +25,8 @@ public class PreApplicationDO {
     private PreApplyId id;
     private String channelCode;
     private String channelBizNo;
+    /** 接入方申请时间，历史记录可以没有该字段。 */
+    private OffsetDateTime applicationTime;
     private CustomerInfo customer;
     private Money amount;
     private DateRange period;
@@ -34,14 +37,25 @@ public class PreApplicationDO {
     private String usedByApplyNo;
     private String reviewReason;
 
+    /** 创建没有接入方申请时间的兼容记录。 */
     public static PreApplicationDO apply(PreApplyId id, String channelCode, String channelBizNo,
                                          CustomerInfo customer, Money amount, DateRange period,
                                          String guaranteeType, List<Attachment> attachments,
                                          String signingElementNo) {
+        return apply(id, channelCode, channelBizNo, customer, amount, period, guaranteeType,
+                attachments, signingElementNo, null);
+    }
+
+    /** 首次接收申请，保存接入方申请时间并进入待确认。 */
+    public static PreApplicationDO apply(PreApplyId id, String channelCode, String channelBizNo,
+                                         CustomerInfo customer, Money amount, DateRange period,
+                                         String guaranteeType, List<Attachment> attachments,
+                                         String signingElementNo, OffsetDateTime applicationTime) {
         PreApplicationDO p = new PreApplicationDO();
         p.id = id;
         p.channelCode = channelCode;
         p.channelBizNo = channelBizNo;
+        p.applicationTime = applicationTime;
         p.customer = customer;
         p.amount = amount;
         p.period = period;
@@ -63,14 +77,22 @@ public class PreApplicationDO {
         this.status = PreApplyStatus.RETURNED;
     }
 
-    /** 已退回的预申请可沿用原编号重推，清除驳回原因后回到待确认。 */
+    /** 兼容未提供新申请时间的重推调用，沿用原申请时间。 */
     public void repush(CustomerInfo customer, Money amount, DateRange period,
                        String guaranteeType, List<Attachment> attachments, String signingElementNo) {
+        repush(customer, amount, period, guaranteeType, attachments, signingElementNo, applicationTime);
+    }
+
+    /** 已退回的预申请沿用原编号重推，替换本次申请资料和时间，再回到待确认。 */
+    public void repush(CustomerInfo customer, Money amount, DateRange period,
+                       String guaranteeType, List<Attachment> attachments, String signingElementNo,
+                       OffsetDateTime applicationTime) {
         // 待确认的重复推送使用专用错误码，已确认和已使用返回非法状态。
         if (status == PreApplyStatus.PENDING_CONFIRM) {
             throw new BusinessException(ErrorCode.DUPLICATE_PUSH, "待确认状态重复推送：" + channelBizNo);
         }
         guard(status == PreApplyStatus.RETURNED, "已确认/已使用不允许重推：" + channelBizNo);
+        this.applicationTime = applicationTime;
         this.customer = customer;
         this.amount = amount;
         this.period = period;
@@ -87,17 +109,18 @@ public class PreApplicationDO {
         this.status = PreApplyStatus.USED;
     }
 
-    /** 仓储回灌（恢复路径）。 */
+    /** 仓储回灌，申请时间允许为空以兼容增加该字段之前的记录。 */
     public static PreApplicationDO rehydrate(String id, String channelCode, String channelBizNo,
                                              String customerNo, String customerName, String amount,
                                              String currency, java.time.LocalDate start, java.time.LocalDate end,
                                              String guaranteeType, List<Attachment> attachments,
                                              String signingElementNo, String status, String usedByApplyNo,
-                                             String reviewReason) {
+                                             String reviewReason, OffsetDateTime applicationTime) {
         PreApplicationDO p = new PreApplicationDO();
         p.id = PreApplyId.of(id);
         p.channelCode = channelCode;
         p.channelBizNo = channelBizNo;
+        p.applicationTime = applicationTime;
         p.customer = new CustomerInfo(customerNo, customerName);
         p.amount = Money.of(amount, currency);
         p.period = DateRange.of(start, end);

@@ -32,7 +32,7 @@
 
 ### 1.3 领导"三板斧"（L601 多渠道接入的既定方针）
 
-- **前置层**：处理外部对接差异——识别接入方→加载渠道适配器→报文解析/字段映射/附件归一→输出标准预申请模型，差异全部关在适配器内；
+- **前置层**：接口层组装 L601 请求命令，保留原始单位。应用层提供渠道策略，供标准命令工厂解释同名字段的语义差异。
 - **标准层**：产品内的标准业务规则（幂等检查、标准校验、状态机、落库），所有渠道同一条路径；
 - **编排层**：标准流程预留扩展点，个别渠道的个性化需求以插件形式挂载，默认空实现。
 
@@ -80,7 +80,7 @@
 | 决策点 | 备选 | 结论与理由 |
 |---|---|---|
 | 状态机实现 | ① 手写：状态枚举 + 聚合内 guard 迁移 + 静态迁移表 ② Spring Statemachine ③ Squirrel | **① 手写**。零依赖、同事一眼看懂、与充血聚合风格一致；② 配置重、学习成本高、状态对象外置与聚合内聚相冲突；③ 引入第三方库收益有限 |
-| L601 插件机制 | ① Spring 组件注册表（渠道适配器按接入方编码注册分发 + 管道扩展点接口） ② Java SPI(ServiceLoader) ③ 全链路责任链 | **① 注册表**。天然融入 Spring 容器、可注入依赖、扩展点粒度可控；② 配置文件注册与现有框架集成别扭、生命周期管理弱；③ 过度设计、链路难控 |
+| L601 插件机制 | ① Spring 组件注册表（渠道业务处理器和通知动作按接入方编码独立分发） ② Java SPI(ServiceLoader) ③ 全链路责任链 | **① 注册表**。天然融入 Spring 容器、可注入依赖、扩展点粒度可控；② 配置文件注册与现有框架集成别扭、生命周期管理弱；③ 过度设计、链路难控 |
 | 模块结构 | ① 镜像 scfploi：adapter/api/application/domain/infrastructure/general/boot 多模块 ② 单模块分包 | **① 镜像**。同事可直接对照真实工程结构落地，模块边界即依赖规则的教学 |
 | 事件机制 | ① outbox 简化版（事件落表同事务 + 后台调度重试） ② 纯同步 @EventListener ③ 直接上 MQ | **① outbox 为主**。生产可靠投递的正确形态；② 丢失不可重试，仅内部场景可用；③ DEMO 无中间件依赖，生产可平滑替换为 MQ（接口不变） |
 | 预申请与开立申请的关系 | ① 两个聚合（PreApplication 生命周期：待确认→已确认→已使用；LoiApplication：已提交至银行→已开立） ② 一个聚合两段状态 | **① 两个聚合**。业务明确"网银正式申请到达后预申请变已使用"，是两条记录、引用关系；一个聚合会把两段生命周期搅在一起 |
@@ -230,7 +230,7 @@ Money（金额+币种）、DateRange、CustomerInfo、Operator（操作员+角�
 - **SigningElement 聚合**：签约要素号、客户基本信息、签约机构、签约主体、关联额度、合同实例号、状态。用例：新增签约要素；对外接口：合同中心查询签约主体/机构（演示防腐层入站）。保函与票据共用（生产现状即共用表结构，本方案明确**所有权归 general**，其他产品只经其应用服务访问）。
 - **MarginAccount 聚合**：保证金账号、户名、状态（**已预开 → 已开户 → 已入金**）。分工（业务确认）：**预开由网银签约时执行**，我方仅随正式报文接收账号；**受理时我方调账户中台做实际开户、入金**——这段"开户+入金"逻辑在 general 内实现（领域服务 `MarginAccountDomainService.openAndDeposit`，port 为 `MarginMiddlePlatformPort`），**对外只暴露 general 的应用服务**（`MarginAppService.openAndDeposit(...)`）——保函与票据共用同一份实现，各自上下文只保留自己的编排；跨产品不得直接触碰 general 的领域服务。
 - general 以自包含小上下文打包（domain/app/infra/adapter 同模块），生产可独立部署为微服务，产品模块改走 feign（api 模块已有契约定义）；
-- **general 准入规则**：只放跨产品稳定的共性能力；渠道差异、产品个性化一律不进 general（保函的渠道差异关在保函上下文适配器里，避免波及票据）；
+- **general 准入规则**：只放跨产品稳定的共性能力；渠道差异、产品个性化一律不进 general（保函的渠道差异由保函上下文内的处理器和适配器承接，避免波及票据）；
 - **部署与一致性**：DEMO/首期 general 与产品**同库部署**（模块级复用，事务边界不跨服务）；微服务化列为后续演进，届时需补偿策略：保证金预开成功但后续失败→释放保证金账户；签约要素查询失败→受理前置校验失败不落单；预开若调核心系统需幂等+补偿（实施指南细化）。
 
 ### 6.6 领域服务
@@ -247,7 +247,7 @@ Money（金额+币种）、DateRange、CustomerInfo、Operator（操作员+角�
 | # | 环节 | 入口 | REST 接口 | 用例（application） | 聚合动作 | 事件 |
 |---|---|---|---|---|---|---|
 | 1 | 签约要素维护 | 客户经理页面 | `POST /signing-elements` | CreateSigningElement | 构造 SigningElement | — |
-| 2 | 三方预申请 | 外部渠道 L601 | `POST /loi/pre-apply` | L601PreApplyPipeline（三板斧管道） | 构造/重推 PreApplication | — |
+| 2 | 三方预申请 | 外部渠道 L601 | `POST /loi/pre-apply` | StandardPreApplyPipeline（三板斧管道） | 构造/重推 PreApplication | — |
 | 3 | 背景审核 | 客户经理按钮 | `POST /loi/pre-applications/{id}/review`（通过/驳回） | ReviewPreApplication | reviewPassed()/rejected() | — |
 | 4 | 正式申请 | 网银回调/直连渠道 | `POST /loi-applications` | SubmitLoiApplication | 构造 LoiApplication（SUBMITTED，含网银预开的保证金账号）；报文带 preApplyNo 时同事务将 PreApplication→USED（两聚合）；字段以正式报文为准，有预申请时校验客户身份一致（假设见 §15） | — |
 | 5 | 受理 | 客户经理按钮 | `POST /loi-applications/{id}/accept` | AcceptLoiApplication（风控检查 + 基本信息校验 + **调账户中台开户入金**） | accept() | — |
@@ -291,48 +291,59 @@ Money（金额+币种）、DateRange、CustomerInfo、Operator（操作员+角�
 ### 8.1 管道总览
 
 ```
-L601 入口 (adapter/esb)
-  → ChannelResolver：从报文取接入方编码
-  → 【前置层】ChannelPreApplyAdapter 注册表：按编码取适配器
-        adapter.normalize(渠道报文) → 标准 PreApplyCommand
-        （渠道差异：字段名、金额单位、日期格式、附件格式、枚举映射，全部在此吸收）
-  → 【标准层】StandardPreApplyPipeline（唯一，所有渠道共用）：
-        1. 幂等检查（channelCode + channelBizNo）
-        2. 路由：新推 → 构造 PreApplication(PENDING_CONFIRM)
-                重推 → preApplication.repush()（guard：仅 RETURNED 可重推，CONFIRMED 报错）
-        3. 标准校验（必填/格式/要素完整性）
-        4. 落库（无事件——业务确认预申请接收无副作用）
-  → 【编排层】ChannelExtPoint（默认空实现，渠道插件按需覆盖）：
-        - beforeSave(StandardPreApplyContext ctx)
-        - afterCreated(PreApplication preApply)
+L601 入口统一接收 L601PreApplyVO
+  → 【前置层】adapter 的 L601PreApplyAssembler 组装 PreApplyCommand，保留原始金额
+  → 【标准层】ChannelHandlerRegistry 选定处理器，StandardPreApplyPrepareService.prepare 准备上下文
+        校验公共字段，命令工厂使用渠道策略解释金额并构建值对象
+        查询客户资料和当前渠道关联信息，构建本次 PreApplyContext
+        检查客户状态与签约关系，按需处理通用附件
+  → 【编排层】ChannelPreApplyHandler.process 按需组合项目、合同和附件服务，补充本次上下文
+  → 【标准层】StandardPreApplyProcessService.process 统一校验最终资料、核对下载结果、补充申请要素
+  → 【标准层】SavePreApplicationService.save 开启事务
+        按 channelCode + channelBizNo 查重，聚合决定首推或重推
+        仓储通过 PreApplicationConverter 及 PreApplicationMapper 写库，同事务记录审计
+  → 【编排层】保存事务提交后，PreApplyNotifyService.notifyIfRequired 按需分发额外回执，再返回预申请号及状态
 ```
+
+请求使用顶层公共字段 `channelCode`、`applicationId`、`applicationTime`、`customerNo`、`customerName`、`amount`、`currency`、`startDate`、`endDate`、`guaranteeType` 和 `signingElementNo`。`applicationTime` 使用带时区偏移的 ISO-8601 时间，重推保存本次提交时间。`attachments` 列表项提供 `fileId` 和 `downloadVerificationCode`，渠道增量字段放在 `extensions` 对象中。响应里的 `preApplyNo` 是银行侧生成的预申请号。完整请求见 [演示脚本](../scripts/demo.http)。
+
+首推和重推共用这一顺序。公共字段、金额或期限校验失败会跳过客户查询。客户端口 `CustomerQueryPort.queryCustomer` 同时返回客户基本资料，空结果对应 `CUSTOMER_NOT_FOUND`，查询故障保留原异常。客户存在时再查关联信息。演示环境默认客户存在，客户状态及签约关系只记日志。原申请客户名称和文件引用随聚合保存，临时查询结果及下载标识只在上下文中使用。
+
+通用和专属下载互斥，文件下载、外部资料查询及通知均使用日志或示例数据。常规 HTTP 入口下，保存事务覆盖查重、状态迁移、写库和审计。审计失败回滚且不通知，通知失败不会撤销已提交的申请。
 
 ### 8.2 演示渠道差异清单
 
-| 渠道 | 报文差异（前置层吸收） | 个性化（编排层插件） |
+| 渠道 | 公共字段的语义差异 | 个性化（编排层插件） |
 |---|---|---|
-| CHANNEL_A | 标准报文，字段直映 | 无（走默认空实现） |
-| CHANNEL_B | 金额单位分、日期 yyyyMMdd、附件为 URL 列表、字段名不同 | 无 |
-| CHANNEL_C | 同 A | `beforeSave`：校验 tradeMode 必填、给缺失字段补默认值 |
+| CHANNEL_A | `amount` 以元计价 | 查询项目和合同 |
+| CHANNEL_E | `amount` 以元计价 | 无 |
+| CHANNEL_B | 同一个 `amount` 字段以分计价 | 查询项目，再用关联客户号补充接入方基本信息 |
+| CHANNEL_C | 同 A | `process` 校验 `extensions.tradeMode`，查询合同并处理专属下载 |
+| CHANNEL_D | 同一个 `amount` 字段以万元计价 | 无 |
 | EBANK（网银） | **不走 L601**。网银是"正式申请"入口（用例 4）而非预申请渠道，分两种形态：三方客户走网银签约（报文带 preApplyNo，预申请随之变已使用）/ 网银版直客（不带 preApplyNo） | — |
 
-新增渠道 = 新增一个 `@Component` 适配器实现 + 可选扩展点实现，**主流程零改动**。
+新增渠道在应用层注册 `ChannelPreApplyHandler`，按需注入公共服务。需要外呼时由应用层定义端口，基础设施适配器实现协议转换。需要额外回执时，再实现 `PreApplyNotifyAction`。当前仅 B、C 注册了通知动作，A、D、E 跳过额外通知，保留标准接口响应。项目、合同、业务金额核对和要素补充均为日志占位。
 
 ### 8.3 关键接口定义
 
 ```java
-// 前置层：接口定义在 application，实现在 infrastructure（infrastructure 依赖 application，见 §5.2）
-public interface ChannelPreApplyAdapter {
+/** 全渠道共用的业务处理器契约。 */
+public interface ChannelPreApplyHandler {
+    /** 登记接入方编码。 */
     String channelCode();
-    StandardPreApplyCommand normalize(ChannelPreApplyRequest raw);
-}
 
-// 编排层扩展点：默认空实现
-public interface ChannelExtPoint {
-    default void beforeSave(StandardPreApplyContext ctx) {}
-    default void afterCreated(PreApplication preApply) {}
+    /** 默认以主货币单位提交金额。 */
+    default BigDecimal interpretAmount(BigDecimal amount) { return amount; }
+
+    /** 专属下载替代通用下载。 */
+    default boolean usesCustomDownload() { return false; }
+
+    /** 接收公共处理结果，按需补充渠道资料。 */
+    default void process(PreApplyContext context) {}
 }
 ```
+
+详见 [从 Controller 开始阅读 L601](l601-pre-apply-ddd.md)。
 
 ---
 
@@ -443,7 +454,7 @@ scfploi-ddd-demo/
 
 ### 14.4 演示剧本（README 内嵌 + scripts/demo.http）
 
-主链路：维护签约要素 → 渠道 A 推预申请 → 渠道 B（差异报文）推预申请 → 渠道 C（扩展点）推预申请 → 背景审核通过（已确认）→ 网银发起正式申请（带 preApplyNo + 网银预开的保证金账号，预申请变已使用）→ 受理（风控 + 账户中台开户入金）→ 确认补充信贷信息 → 发起审批（mock 四岗自动通过）→ 发送作业 → 定时任务查到成功 → 下柜放款 → 已开立（outbox 通知网银）。
+主链路：维护签约要素 → 渠道 A 推预申请 → 渠道 B（同字段、金额单位不同）推预申请 → 渠道 C（专属下载）推预申请 → 背景审核通过（已确认）→ 网银发起正式申请（带 preApplyNo + 网银预开的保证金账号，预申请变已使用）→ 受理（风控 + 账户中台开户入金）→ 确认补充信贷信息 → 发起审批（mock 四岗自动通过）→ 发送作业 → 定时任务查到成功 → 下柜放款 → 已开立（outbox 通知网银）。
 分支演示：网银版直客（不带 preApplyNo 直接正式申请）→ 渠道重推（已确认报错 / 已退回可重推）→ 风控不通过受理报错 → 审批退回发起人改后重发（第二轮审批，轮次+1）→ 退回网银终态 → 作业失败→重发（同轮幂等演示）→ 审核回滚。
 
 ---
