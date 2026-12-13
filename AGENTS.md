@@ -1,0 +1,83 @@
+# AGENTS.md
+
+本文件面向 AI 编程助手，说明项目结构、关键约定与常见坑，便于快速、准确地理解与改动本项目。
+
+## 项目概述
+
+保函产品（scfploi）基于 DDD 思想重构的**可运行主干 DEMO**，跑通"签约要素维护 → 三方预申请 → 网银正式申请 → 受理 → 审批 → 主合同生成 → 下柜开立"全流程，含失败/退回/回滚分支。
+
+- 完整设计见 [docs/2026-12-05-scfploi-ddd-demo-design.md](docs/2026-12-05-scfploi-ddd-demo-design.md)
+- 生产落地做法（坑、迁移顺序）见 [docs/implementation-guide.md](docs/implementation-guide.md)
+
+## 技术栈
+
+- Java 8 字节码（`maven.compiler.release=8`），构建环境 JDK 17 + Maven 3.9
+- Spring Boot 2.7.18
+- MyBatis-Plus 3.5.7
+- Lombok 1.18.30
+- H2 2.1.214（内存库，零外部依赖）
+
+## 模块结构（依赖方向是评审红线）
+
+```
+scfploi-ddd-demo/           聚合工程（packaging=pom）
+├── scfploi-demo-boot/          启动类、配置、H2 表结构、端到端集成测试
+├── scfploi-demo-adapter/       REST 入口 / L601 esb / 定时任务 / 角色 AOP
+├── scfploi-demo-api/           契约：报文 DTO / 角色 / 统一响应
+├── scfploi-demo-application/   用例编排、事件处理器、三板斧管道、扩展点、读模型接口
+├── scfploi-demo-domain/        聚合、状态机、值对象、领域事件、端口（零依赖）
+├── scfploi-demo-infrastructure/ MyBatis-Plus、防腐层 mock、outbox、渠道适配器、查询实现
+├── scfploi-demo-general/       签约要素 + 保证金账户（共享上下文）
+├── scfpbill-demo/              票据 stub（复用 general 演示）
+├── scripts/demo.http           演示脚本
+└── docs/                       设计文档 + 实施指南
+```
+
+依赖方向（不可反向）：
+
+- `domain` 零依赖
+- `application → domain / api / general`
+- `infrastructure → domain / application / general`（实现 application 定义的端口接口，既定折中）
+- `adapter → application / api`
+- **任何模块不得反向依赖 boot**
+
+分层职责一句话：adapter 只做报文与角色；application 只做编排与外呼；domain 只做规则与状态；infrastructure 只做 IO。
+
+## 核心机制（改动前必读）
+
+- **两个聚合、两张状态机**：`PreApplication`（三方预申请）与 `LoiApplication`（开立申请主状态机）。状态机是编排的**唯一事实来源**，动作 = guard + 迁移 + 事件，迁移表静态可查。
+- **新增动作必须改迁移表**：`LoiApplicationDO.allowedActions` + 对应动作方法。
+- **领域事件仅 3 个**：`LoiApprovalStarted`、`MasterContractRequested`、`LoiIssued`。事件与业务同一事务落 outbox，后台可靠投递、指数退避、死信告警。
+- **三板斧管道**（L601 渠道 if-else 的解法）：前置层（ChannelResolver 选适配器）→ 标准层（StandardPreApplyPipeline，全渠道共用）→ 编排层（ChannelExtPoint 扩展点，默认空实现）。新增渠道 = 新增适配器 +（可选）扩展点，主流程零改动。
+- **共享上下文 general**：只放跨产品稳定共性，渠道差异/产品个性化一律不进 general。
+- **防腐层**：每个外部系统一个 port + 独立 DTO，边界处翻译成领域模型。
+- **定时任务只触发用例**，迁移由聚合决定；读模型查询服务直查，不加载聚合。
+- **角色集中声明**：`@RequireRole` 标在用例入口，AOP 统一拦截（fail-closed）。
+
+## 常用命令
+
+```bash
+mvn test                                        # 全量测试（含端到端集成测试）
+mvn -pl scfploi-demo-boot -am install -DskipTests
+mvn -f scfploi-demo-boot/pom.xml spring-boot:run # 启动（H2 内存库）
+
+# 演示：按 scripts/demo.http 请求序列逐个发送
+# 分支开关在 scfploi-demo-boot/src/main/resources/application.yml 的 demo.*：
+#   demo.risk.pass=false / demo.approval.auto-return=toInitiator|toCustomer
+#   demo.job.result=fail / demo.margin.fail=true
+```
+
+## ⚠️ 已知坑（改动时务必注意）
+
+1. **MyBatis-Plus `updateById` 默认跳过 null 字段**：聚合"置空"语义（清 flowId、清 reviewReason）会不落库。置空场景要么更新分支全列显式 `UpdateWrapper.set`，要么确认 update-strategy 配置。
+2. **mapper 扫描**：`@MapperScan` 只扫启动类所在包，多模块工程必须在启动类显式列 mapper 包名。
+3. **PO 必须有 `@TableId`**：业务号做主键用 `@TableId(type = IdType.INPUT)`，否则 MP 不注入 `selectById` 等内置方法。
+4. **H2 写 TIMESTAMP 向秒取整**：outbox 退避等时间比较场景，保留"到期时间置过去 1ms"的写法。
+5. **mock 审批流同步完成会与 handler 回填 flowId 重入冲突**：写集成测试用短延迟 + 轮询，不要 0ms 同步。
+
+## 文档指引
+
+- 想改/加业务规则 → 先读 domain 包与状态机迁移表
+- 想改/加渠道接入 → 先读 application 的三板斧管道与 infrastructure 的渠道适配器
+- 想改/加外部系统对接 → 先读 infrastructure 防腐层与 application 端口
+- 想落到生产 → 先读 [docs/implementation-guide.md](docs/implementation-guide.md)
