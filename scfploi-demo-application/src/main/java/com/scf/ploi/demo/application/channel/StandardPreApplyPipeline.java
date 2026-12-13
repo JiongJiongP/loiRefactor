@@ -1,82 +1,54 @@
 package com.scf.ploi.demo.application.channel;
 
 import com.scf.ploi.demo.api.dto.L601RequestDTO;
-import com.scf.ploi.demo.application.audit.OperationLogPort;
 import com.scf.ploi.demo.domain.preapply.model.PreApplicationDO;
-import com.scf.ploi.demo.domain.preapply.model.PreApplyId;
-import com.scf.ploi.demo.domain.preapply.model.PreApplyStatus;
-import com.scf.ploi.demo.domain.preapply.port.PreApplicationRepository;
-import com.scf.ploi.demo.domain.shared.BusinessException;
-import com.scf.ploi.demo.domain.shared.ErrorCode;
-import com.scf.ploi.demo.domain.shared.Operator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
-import java.util.Optional;
 
 /**
- * L601 三板斧管道（设计文档 §8）：
- * 前置层（渠道适配器吸收差异）→ 标准层（幂等检查/重推路由/构造聚合/落库）→ 编排层（扩展点挂个性化）。
- * 所有渠道共用这一条标准路径，if-else 只在适配器内部。
+ * L601 入站编排：渠道归一、标准校验、保存及渠道扩展。
  */
 @Component
 public class StandardPreApplyPipeline {
 
     private final ChannelResolver resolver;
     private final ChannelExtPointRegistry extPointRegistry;
-    private final PreApplicationRepository repository;
-    private final OperationLogPort operationLog;
+    private final StandardPreApplyValidator validator;
+    private final SavePreApplicationService saveService;
+    private final PreApplyNotifyRegistry notifyRegistry;
 
-    public StandardPreApplyPipeline(ChannelResolver resolver, ChannelExtPointRegistry extPointRegistry,
-                                    PreApplicationRepository repository, OperationLogPort operationLog) {
+    /** 装配 L601 的渠道路由、标准处理和渠道扩展。 */
+    StandardPreApplyPipeline(ChannelResolver resolver, ChannelExtPointRegistry extPointRegistry,
+                             StandardPreApplyValidator validator, SavePreApplicationService saveService,
+                             PreApplyNotifyRegistry notifyRegistry) {
         this.resolver = resolver;
         this.extPointRegistry = extPointRegistry;
-        this.repository = repository;
-        this.operationLog = operationLog;
+        this.validator = validator;
+        this.saveService = saveService;
+        this.notifyRegistry = notifyRegistry;
     }
 
+    /** 处理一次 L601 推送，预申请写入和审计在同一事务中完成。 */
     @Transactional
     public PreApplyResultDTO execute(L601RequestDTO raw) {
-        // 【前置层】渠道差异 → 标准预申请模型
+        // 前置层按渠道解析原始报文，标准校验使用归一后的命令。
         StandardPreApplyCommand command = resolver.resolve(raw.getChannelCode()).normalize(raw);
+        validator.validate(command);
 
-        // 【编排层】beforeSave 扩展点
-        StandardPreApplyContext ctx = new StandardPreApplyContext(command, new HashMap<>());
-        extPointRegistry.get(command.getChannelCode()).beforeSave(ctx);
+        // 编排层执行渠道专属的保存前扩展，校验失败时到此结束。
+        String channelCode = command.getChannelCode();
+        ChannelExtPoint extension = extPointRegistry.get(channelCode);
+        extension.beforeSave(new StandardPreApplyContext(command, new HashMap<>()));
 
-        // 【标准层】幂等检查 + 新推/重推路由（guard 在聚合内）
-        Optional<PreApplicationDO> existing =
-                repository.findByChannelBizNo(command.getChannelCode(), command.getChannelBizNo());
-        PreApplicationDO saved;
-        String action;
-        if (existing.isPresent()) {
-            PreApplicationDO p = existing.get();
-            if (p.getStatus() == PreApplyStatus.RETURNED) {
-                p.repush(command.getCustomer(), command.getAmount(), command.getPeriod(),
-                        command.getGuaranteeType(), command.getAttachments(), command.getSigningElementNo());
-                saved = p;
-                action = "PRE_APPLY_REPUSH";
-            } else if (p.getStatus() == PreApplyStatus.PENDING_CONFIRM) {
-                throw new BusinessException(ErrorCode.DUPLICATE_PUSH,
-                        "待确认状态重复推送：" + command.getChannelBizNo());
-            } else {
-                throw new BusinessException(ErrorCode.ILLEGAL_STATE,
-                        "已确认/已使用不允许重推：" + command.getChannelBizNo());
-            }
-        } else {
-            saved = PreApplicationDO.apply(PreApplyId.next(), command.getChannelCode(),
-                    command.getChannelBizNo(), command.getCustomer(), command.getAmount(),
-                    command.getPeriod(), command.getGuaranteeType(), command.getAttachments(),
-                    command.getSigningElementNo());
-            action = "PRE_APPLY";
-        }
-        repository.save(saved);
-        operationLog.record(Operator.system().getOperatorId(), Operator.system().getOperatorName(),
-                action, saved.getId().getValue(), "渠道：" + command.getChannelCode());
+        // 标准层按渠道流水号处理首推或重推，并记录本次动作。
+        SavePreApplicationService.Result result = saveService.save(command);
+        PreApplicationDO saved = result.getPreApply();
 
-        // 【编排层】afterCreated 扩展点
-        extPointRegistry.get(command.getChannelCode()).afterCreated(saved);
+        // 写库和审计成功后，调用对应渠道的通知动作，再执行保存后扩展。此时事务尚未提交。
+        notifyRegistry.get(channelCode).notify(new PreApplyNotifyContext(saved, result.getAction()));
+        extension.afterCreated(saved);
         return new PreApplyResultDTO(saved.getId().getValue(), saved.getStatus().name());
     }
 }

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * 管道测试用 fake 适配器（application 模块看不到 infrastructure 的真实适配器）：
@@ -109,14 +113,19 @@ class StandardPreApplyPipelineTest {
     };
 
     private FakeExtPoint extPoint = new FakeExtPoint();
+    private final PreApplyNotifyAction notifyAction = mock(PreApplyNotifyAction.class);
     private StandardPreApplyPipeline pipeline;
 
+    /** 装配两种渠道适配器，注册 FAKE_A 通知以验证渠道路由和动作。 */
     @BeforeEach
     void setUp() {
         ChannelResolver resolver = new ChannelResolver(
                 Arrays.asList(new FakeAAdapter(), new FakeBAdapter()));
         ChannelExtPointRegistry registry = new ChannelExtPointRegistry(Arrays.asList(extPoint));
-        pipeline = new StandardPreApplyPipeline(resolver, registry, repo, mock(OperationLogPort.class));
+        when(notifyAction.channelCode()).thenReturn("FAKE_A");
+        pipeline = new StandardPreApplyPipeline(resolver, registry, new StandardPreApplyValidator(),
+                new SavePreApplicationService(repo, mock(OperationLogPort.class)),
+                new PreApplyNotifyRegistry(Collections.singletonList(notifyAction)));
     }
 
     private L601RequestDTO req(String channel, String bizNo) {
@@ -136,6 +145,7 @@ class StandardPreApplyPipelineTest {
         return dto;
     }
 
+    /** 首推保存为待确认，并向接入方发送首推动作。 */
     @Test
     void fakeA_createsPendingConfirm() {
         PreApplyResultDTO r = pipeline.execute(req("FAKE_A", "BIZ-1"));
@@ -144,6 +154,7 @@ class StandardPreApplyPipelineTest {
         PreApplicationDO saved = store.get(r.getPreApplyNo());
         assertThat(saved).isNotNull();
         assertThat(saved.getCustomer().getCustomerNo()).isEqualTo("C001");
+        verify(notifyAction).notify(new PreApplyNotifyContext(saved, "PRE_APPLY"));
     }
 
     @Test
@@ -170,6 +181,7 @@ class StandardPreApplyPipelineTest {
         assertThat(extPoint.beforeSaveCalls.get()).isEqualTo(1);
     }
 
+    /** 退回后重推沿用预申请编号，恢复待确认并发送重推动作。 */
     @Test
     void repush_fromReturned_backToPendingConfirm() {
         PreApplyResultDTO first = pipeline.execute(req("FAKE_A", "BIZ-4"));
@@ -179,8 +191,10 @@ class StandardPreApplyPipelineTest {
 
         PreApplyResultDTO again = pipeline.execute(req("FAKE_A", "BIZ-4"));
 
+        assertThat(again.getPreApplyNo()).isEqualTo(first.getPreApplyNo());
         assertThat(again.getStatus()).isEqualTo(PreApplyStatus.PENDING_CONFIRM.name());
         assertThat(store.get(again.getPreApplyNo()).getStatus()).isEqualTo(PreApplyStatus.PENDING_CONFIRM);
+        verify(notifyAction).notify(new PreApplyNotifyContext(p, "PRE_APPLY_REPUSH"));
     }
 
     @Test
@@ -194,17 +208,42 @@ class StandardPreApplyPipelineTest {
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
     }
 
+    /** 待确认时重复推送须返回重复错误，且渠道只收到首次推送的通知。 */
     @Test
     void push_duplicatePendingConfirm_throws() {
-        pipeline.execute(req("FAKE_A", "BIZ-6"));
+        PreApplyResultDTO first = pipeline.execute(req("FAKE_A", "BIZ-6"));
 
         assertThatThrownBy(() -> pipeline.execute(req("FAKE_A", "BIZ-6")))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DUPLICATE_PUSH");
+        verify(notifyAction).channelCode();
+        verify(notifyAction).notify(new PreApplyNotifyContext(store.get(first.getPreApplyNo()), "PRE_APPLY"));
+        verifyNoMoreInteractions(notifyAction);
     }
 
     @Test
     void unsupportedChannel_throws() {
         assertThatThrownBy(() -> pipeline.execute(req("NO_SUCH_CHANNEL", "BIZ-7")))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("CHANNEL_UNSUPPORTED");
+    }
+
+    @Test
+    void missingCustomerNo_rejectedBeforeSave() {
+        L601RequestDTO dto = req("FAKE_A", "BIZ-8");
+        dto.getBody().remove("customerNo");
+
+        // 标准层必填校验：缺客户号的预申请不得落库（否则卡死后续正式申请）
+        assertThatThrownBy(() -> pipeline.execute(dto))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("INVALID_PARAM");
+        assertThat(store).isEmpty();
+    }
+
+    @Test
+    void missingSigningElementNo_rejectedBeforeSave() {
+        L601RequestDTO dto = req("FAKE_A", "BIZ-9");
+        dto.getBody().remove("signingElementNo");
+
+        assertThatThrownBy(() -> pipeline.execute(dto))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("INVALID_PARAM");
+        assertThat(store).isEmpty();
     }
 }

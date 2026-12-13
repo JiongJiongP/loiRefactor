@@ -5,7 +5,10 @@ package com.scf.ploi.demo.domain.shared;
  */
 public enum ErrorCode {
 
+    /** 状态机 guard 失败 / 业务规则不满足（状态不动） */
     ILLEGAL_STATE,
+    /** 入参校验失败（必填缺失、格式/精度不合法） */
+    INVALID_PARAM,
     DUPLICATE_PUSH,
     RISK_FAILED,
     MARGIN_FAILED,

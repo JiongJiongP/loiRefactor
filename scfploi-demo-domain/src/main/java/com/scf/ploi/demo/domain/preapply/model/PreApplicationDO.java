@@ -63,9 +63,14 @@ public class PreApplicationDO {
         this.status = PreApplyStatus.RETURNED;
     }
 
+    /** 已退回的预申请可沿用原编号重推，清除驳回原因后回到待确认。 */
     public void repush(CustomerInfo customer, Money amount, DateRange period,
                        String guaranteeType, List<Attachment> attachments, String signingElementNo) {
-        guard(status == PreApplyStatus.RETURNED, "仅已退回状态允许重新推送（已确认/已使用不允许重推）");
+        // 待确认的重复推送使用专用错误码，已确认和已使用返回非法状态。
+        if (status == PreApplyStatus.PENDING_CONFIRM) {
+            throw new BusinessException(ErrorCode.DUPLICATE_PUSH, "待确认状态重复推送：" + channelBizNo);
+        }
+        guard(status == PreApplyStatus.RETURNED, "已确认/已使用不允许重推：" + channelBizNo);
         this.customer = customer;
         this.amount = amount;
         this.period = period;
