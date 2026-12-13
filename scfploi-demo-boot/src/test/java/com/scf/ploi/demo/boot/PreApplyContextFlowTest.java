@@ -208,19 +208,17 @@ class PreApplyContextFlowTest {
         verify(notification, never()).notify(any());
     }
 
-    /** 缺少交易方式时，两种下载都不应产生材料或预申请记录。 */
+    /** 增量字段校验失败时不进入渠道编排，也不应下载或保存。 */
     @Test
     void channelCValidatesBeforeDownload() {
         assertThatThrownBy(() -> pipeline.execute(request("CHANNEL_C", "CTX-INVALID").build()))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("TRADE_MODE_REQUIRED");
 
         verify(attachments, never()).downloadCommonFiles(any());
-        ArgumentCaptor<PreApplyContext> capture = ArgumentCaptor.forClass(PreApplyContext.class);
-        verify(channelC).process(capture.capture());
+        verify(channelC, never()).process(any());
         verify(contracts, never()).queryContractInfo(any());
         verify(files, never()).download(any());
         verify(standardProcess, never()).process(any());
-        assertThat(capture.getValue().getDownloadedFiles()).isEmpty();
         assertThat(repository.findByChannelBizNo("CHANNEL_C", "CTX-INVALID")).isEmpty();
     }
 

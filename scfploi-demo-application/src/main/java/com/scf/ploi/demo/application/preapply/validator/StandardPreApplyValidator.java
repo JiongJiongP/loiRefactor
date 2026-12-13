@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** L601 公共字段和业务校验。渠道增量字段由对应处理器校验。 */
+/** L601 公共字段和业务校验。渠道增量字段由校验扩展负责。 */
 @Component
 public class StandardPreApplyValidator {
 
@@ -29,7 +29,6 @@ public class StandardPreApplyValidator {
         if (input.getApplicationTime() == null) {
             throw new BusinessException(ErrorCode.INVALID_PARAM, "申请时间不能为空");
         }
-        requireText(input.getCustomerNo(), "客户号", 32);
         requireText(input.getCustomerName(), "客户名称", 128);
         requireText(input.getSigningElementNo(), "签约要素号", 40);
         requireText(input.getCurrency(), "币种", 8);
@@ -49,6 +48,11 @@ public class StandardPreApplyValidator {
                 throw new BusinessException(ErrorCode.INVALID_PARAM, "附件必须提供文件 ID 和下载校验码");
             }
         }
+    }
+
+    /** 所有身份解析路径均需给出有效的银行客户号，之后才能查询客户。 */
+    public void validateCustomerNo(String customerNo) {
+        requireText(customerNo, "客户号", 32);
     }
 
     /** 复用已查询的资料进行业务检查，演示环境默认放行，正式申请仍会校验签约要素。 */

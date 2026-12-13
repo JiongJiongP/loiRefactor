@@ -15,12 +15,13 @@ import java.util.List;
 @Component
 public class StandardPreApplyCommandFactory {
 
-    /** 使用管道选定的字段策略创建标准命令，渠道补充资料留给上下文。 */
-    public StandardPreApplyCommand create(PreApplyCommand input, ChannelPreApplyHandler channel) {
+    /** 使用经过校验的银行客户号及渠道金额策略创建标准命令。 */
+    public StandardPreApplyCommand create(PreApplyCommand input, ChannelPreApplyHandler channel,
+                                          String customerNo) {
         // 必须先换算为主货币单位，再按领域规则检查金额精度和期限。
         Money amount = Money.of(channel.interpretAmount(input.getAmount()), input.getCurrency());
         DateRange period = DateRange.of(input.getStartDate(), input.getEndDate());
-        CustomerInfo customer = new CustomerInfo(input.getCustomerNo(), input.getCustomerName());
+        CustomerInfo customer = new CustomerInfo(customerNo, input.getCustomerName());
         return new StandardPreApplyCommand(input.getChannelCode(), input.getChannelBizNo(),
                 input.getApplicationTime(), customer, amount, period, input.getGuaranteeType(),
                 toAttachments(input.getAttachments()), input.getSigningElementNo(), input.getExtensions());

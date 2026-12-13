@@ -15,6 +15,11 @@ import com.scf.ploi.demo.application.preapply.service.PreApplyEnrichmentService;
 import com.scf.ploi.demo.application.preapply.service.SavePreApplicationService;
 import com.scf.ploi.demo.application.preapply.service.StandardPreApplyProcessService;
 import com.scf.ploi.demo.application.preapply.service.StandardPreApplyPrepareService;
+import com.scf.ploi.demo.application.preapply.spi.AttachmentDownloadExtension;
+import com.scf.ploi.demo.application.preapply.spi.CustomerIdentityExtension;
+import com.scf.ploi.demo.application.preapply.spi.CustomerRelationExtension;
+import com.scf.ploi.demo.application.preapply.spi.PreApplyExtension;
+import com.scf.ploi.demo.application.preapply.spi.PreApplyExtensionRegistry;
 import com.scf.ploi.demo.application.preapply.validator.StandardPreApplyValidator;
 import com.scf.ploi.demo.domain.preapply.model.CustomerChannelInfo;
 import com.scf.ploi.demo.domain.preapply.model.PreApplicationDO;
@@ -31,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -92,14 +98,20 @@ class StandardPreApplyPipelineTest {
     void setUp() {
         when(channel.channelCode()).thenReturn("FAKE_A");
         when(channel.interpretAmount(new BigDecimal("100000"))).thenReturn(new BigDecimal("1000"));
-        ChannelHandlerRegistry resolver = new ChannelHandlerRegistry(Collections.singletonList(channel));
         when(notifyAction.channelCode()).thenReturn("FAKE_A");
         when(customerQuery.queryCustomer("C001")).thenReturn(Optional.of(new CustomerInfo("C001", "主数据名称")));
         when(customerQuery.queryChannelInfo("C001", "FAKE_A")).thenReturn(new CustomerChannelInfo("FAKE_A", "P001"));
+        configurePipeline();
+    }
+
+    /** 按场景安装渠道扩展，未配置时沿用各步骤的标准行为。 */
+    private void configurePipeline(PreApplyExtension... providers) {
+        ChannelHandlerRegistry resolver = new ChannelHandlerRegistry(Collections.singletonList(channel));
+        PreApplyExtensionRegistry extensions = new PreApplyExtensionRegistry(Arrays.asList(providers));
         StandardPreApplyValidator validator = new StandardPreApplyValidator();
-        PreApplyAttachmentService attachments = new PreApplyAttachmentService();
+        PreApplyAttachmentService attachments = new PreApplyAttachmentService(extensions);
         StandardPreApplyPrepareService prepareService = new StandardPreApplyPrepareService(
-                validator, new StandardPreApplyCommandFactory(), customerQuery, attachments);
+                validator, new StandardPreApplyCommandFactory(), customerQuery, extensions, attachments);
         pipeline = new StandardPreApplyPipeline(prepareService, resolver,
                 new StandardPreApplyProcessService(validator, attachments, new PreApplyEnrichmentService()),
                 new SavePreApplicationService(repo, mock(OperationLogPort.class)),
@@ -178,15 +190,66 @@ class StandardPreApplyPipelineTest {
         verifyNoMoreInteractions(customerQuery);
     }
 
-    /** 选择专属下载但遗漏处理时，禁止把有附件的申请保存成无附件申请。 */
+    /** 接入方可同时替换身份解析和关联查询，银行客户仍需存在，保存使用解析结果。 */
+    @Test
+    void customIdentityAndRelationUseResolvedCustomer() {
+        PreApplyCommand input = command("BIZ-IDENTITY", null, "SE001", APPLICATION_TIME);
+        CustomerIdentityExtension identity = mock(CustomerIdentityExtension.class);
+        when(identity.channelCode()).thenReturn("FAKE_A");
+        when(identity.resolveCustomerNo(input)).thenReturn("C001");
+        CustomerRelationExtension relation = mock(CustomerRelationExtension.class);
+        when(relation.channelCode()).thenReturn("FAKE_A");
+        when(relation.queryChannelInfo("C001", "FAKE_A")).thenReturn(new CustomerChannelInfo("FAKE_A", "CUSTOM"));
+        configurePipeline(identity, relation);
+
+        PreApplyResultDTO result = pipeline.execute(input);
+
+        verify(customerQuery).queryCustomer("C001");
+        verify(customerQuery, never()).queryChannelInfo(any(), any());
+        ArgumentCaptor<PreApplyContext> capture = ArgumentCaptor.forClass(PreApplyContext.class);
+        verify(channel).process(capture.capture());
+        assertThat(capture.getValue().getCustomerChannelInfo().getPartnerCustomerNo()).isEqualTo("CUSTOM");
+        assertThat(store.get(result.getPreApplyNo()).getCustomer().getCustomerNo()).isEqualTo("C001");
+    }
+
+    /** 扩展解析失败时不能退回原始客户号继续查客户。 */
+    @Test
+    void unresolvedIdentityCannotBypassValidation() {
+        CustomerIdentityExtension identity = mock(CustomerIdentityExtension.class);
+        when(identity.channelCode()).thenReturn("FAKE_A");
+        configurePipeline(identity);
+
+        assertThatThrownBy(() -> pipeline.execute(command("BIZ-EMPTY-IDENTITY")))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("INVALID_PARAM");
+        verifyNoInteractions(customerQuery);
+        assertThat(store).isEmpty();
+    }
+
+    /** 同渠道同扩展点重复登记时启动失败，避免依赖组件加载顺序。 */
+    @Test
+    void duplicateDownloadExtensionsRejectedAtRegistration() {
+        AttachmentDownloadExtension first = mock(AttachmentDownloadExtension.class);
+        AttachmentDownloadExtension second = mock(AttachmentDownloadExtension.class);
+        when(first.channelCode()).thenReturn("FAKE_A");
+        when(second.channelCode()).thenReturn("FAKE_A");
+
+        assertThatThrownBy(() -> configurePipeline(first, second))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("AttachmentDownloadExtension")
+                .hasMessageContaining("FAKE_A");
+    }
+
+    /** 选择专属下载但未返回文件标识时，禁止改走通用下载或继续保存。 */
     @Test
     void missingCustomDownloadsRejectsSave() {
-        when(channel.usesCustomDownload()).thenReturn(true);
+        AttachmentDownloadExtension download = mock(AttachmentDownloadExtension.class);
+        when(download.channelCode()).thenReturn("FAKE_A");
+        configurePipeline(download);
         PreApplyCommand input = commandBuilder("BIZ-MISSING-FILE", "C001", "SE001", APPLICATION_TIME)
                 .attachment(new PreApplyCommand.FileReference("file-1", "demo-code")).build();
 
         assertThatThrownBy(() -> pipeline.execute(input))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("附件尚未处理");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("未返回文件标识");
+        verify(download).download(any());
         assertThat(store).isEmpty();
         verify(notifyAction, never()).notify(any());
     }

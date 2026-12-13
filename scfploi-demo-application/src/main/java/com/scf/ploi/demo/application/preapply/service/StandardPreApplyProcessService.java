@@ -12,13 +12,16 @@ public class StandardPreApplyProcessService {
 
     /** 校验最终客户资料及业务金额。 */
     private final StandardPreApplyValidator validator;
-    /** 核对通用或专属下载是否已完成。 */
+    /** 完成渠道专属下载，并统一核对材料。 */
     private final PreApplyAttachmentService attachmentService;
     /** 根据已核验资料补充标准申请要素。 */
     private final PreApplyEnrichmentService enrichmentService;
 
     /** 所有接入方共享相同的最终检查顺序，渠道处理器无需逐个调用这些步骤。 */
     public void process(PreApplyContext context) {
+        // 需要专属下载的渠道可先完成合同等前置业务，失败时无需下载。
+        attachmentService.downloadChannelFiles(context);
+
         // 后置校验需要完整的渠道资料和文件下载结果。
         validator.validateApplicationInfo(context);
         validator.validateBusinessAmount(context);
