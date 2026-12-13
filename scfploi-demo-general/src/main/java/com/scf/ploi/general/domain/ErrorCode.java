@@ -5,6 +5,8 @@ package com.scf.ploi.general.domain;
  */
 public enum ErrorCode {
 
+    /** 入参校验失败（必填缺失、金额/币种不合法） */
+    INVALID_PARAM,
     DUPLICATE_SIGNING_ELEMENT,
     SIGNING_ELEMENT_NOT_FOUND,
     MARGIN_STATE_ILLEGAL,

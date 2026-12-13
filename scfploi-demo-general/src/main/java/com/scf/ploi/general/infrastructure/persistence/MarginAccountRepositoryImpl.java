@@ -7,6 +7,13 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * 保证金账户仓储实现（general 共享上下文）。
+ * <p>
+ * 账号即主键；回灌走 {@link MarginAccountDO#rehydrate}。
+ * 本聚合状态只前进（预开→开户→入金）、无字段置空语义，故更新分支可用 updateById
+ * （与开立申请/预申请的全列 set 做法不同——那里有清 flowId/reviewReason 的置空需求）。
+ */
 @Repository
 public class MarginAccountRepositoryImpl implements MarginAccountRepository {
 

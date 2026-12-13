@@ -48,6 +48,22 @@ public class SubmitLoiApplicationService {
 
     @Transactional
     public LoiApplyId submit(SubmitLoiApplicationRequestDTO req) {
+        // 入站必填校验（网银/直连报文，入站边界即校验点）：
+        // 保证金账号缺失会导致受理时 NPE 且单据永久卡死 SUBMITTED（无补录动作），必须入口拦截。
+        if (blank(req.getMarginAccountNo())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "保证金账号不能为空（网银预开后随报文传入）");
+        }
+        if (blank(req.getCustomerNo())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "客户号不能为空");
+        }
+        if (blank(req.getGuaranteeType())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "保函类型不能为空");
+        }
+        try {
+            Channel.valueOf(req.getChannel());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "未知渠道：" + req.getChannel());
+        }
         if (!signingElementAppService.exists(req.getSigningElementNo())) {
             throw new BusinessException(ErrorCode.SIGNING_ELEMENT_MISSING,
                     "签约要素不存在：" + req.getSigningElementNo());
@@ -82,5 +98,9 @@ public class SubmitLoiApplicationService {
 
     private String emptyToNull(String s) {
         return (s == null || s.trim().isEmpty()) ? null : s;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 }

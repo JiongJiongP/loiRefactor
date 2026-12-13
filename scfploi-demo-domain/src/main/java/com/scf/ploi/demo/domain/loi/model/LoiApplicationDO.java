@@ -94,8 +94,17 @@ public class LoiApplicationDO {
 
     public void confirmCreditInfo(Operator op, SupplementaryCreditInfo info) {
         guard(status == ApplyStatus.ACCEPTED, "仅已受理状态可确认补充信贷信息");
+        // 空信息不得置确认位：否则空数据即可满足发起审批的 guard（确认位是审批前置条件）
+        guard(info != null
+                        && !blank(info.getCreditUse())
+                        && !blank(info.getRepaymentSource()),
+                "信贷用途与还款来源不能为空");
         this.creditInfo = info;
         this.creditInfoConfirmed = true;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 
     // ===== 环节 5：发起审批 / 审批回执（四岗只建模三态）=====
@@ -122,14 +131,14 @@ public class LoiApplicationDO {
 
     public void onApprovalReturnedToInitiator(String remark) {
         guard(status == ApplyStatus.IN_APPROVAL, "仅审批中状态可接收退回回执");
-        this.remark = remark;
+        this.remark = truncate(remark);
         this.status = ApplyStatus.ACCEPTED;
         this.approvalFlowId = null; // 本轮流程已终止；重新发起时生成新实例号
     }
 
     public void onApprovalReturnedToCustomer(String remark) {
         guard(status == ApplyStatus.IN_APPROVAL, "仅审批中状态可接收退回回执");
-        this.remark = remark;
+        this.remark = truncate(remark);
         this.status = ApplyStatus.RETURNED_TO_CUSTOMER;
         this.approvalFlowId = null;
     }
@@ -160,6 +169,8 @@ public class LoiApplicationDO {
 
     public void onMasterContractGenerated(String contractNo) {
         guard(status == ApplyStatus.MC_GENERATING, "仅主合同生成中状态可接收生成成功回执");
+        // 空合同号不得放行：否则可一路走到开立，LoiIssued 事件携带空主合同号
+        guard(contractNo != null && !contractNo.trim().isEmpty(), "主合同号不能为空");
         this.masterContractNo = contractNo;
         this.status = ApplyStatus.MC_READY;
     }
@@ -183,9 +194,14 @@ public class LoiApplicationDO {
     public void rollbackToAccept(Operator op, String remark) {
         Set<ApplyStatus> allowed = EnumSet.of(ApplyStatus.APPROVED, ApplyStatus.MC_FAILED, ApplyStatus.MC_READY);
         guard(allowed.contains(status), "仅已审批/主合同生成失败/待下柜开立状态可审核回滚");
-        this.remark = remark;
+        this.remark = truncate(remark);
         this.status = ApplyStatus.ACCEPTED;
+        // 本轮流程/作业全部作废：主合同号不清理会残留到详情页；
+        // jobRequestId/jobSubmitted 不清理会被迟到的旧事件重放误判为"本轮已提交"。
         this.approvalFlowId = null;
+        this.jobRequestId = null;
+        this.jobSubmitted = false;
+        this.masterContractNo = null;
     }
 
     // ===== 事件收集 =====
@@ -254,5 +270,10 @@ public class LoiApplicationDO {
         if (!ok) {
             throw new BusinessException(ErrorCode.ILLEGAL_STATE, message);
         }
+    }
+
+    /** remark 列 VARCHAR(500)：超长在聚合入口截断，避免裸持久化异常。 */
+    private String truncate(String s) {
+        return (s == null || s.length() <= 500) ? s : s.substring(0, 500);
     }
 }

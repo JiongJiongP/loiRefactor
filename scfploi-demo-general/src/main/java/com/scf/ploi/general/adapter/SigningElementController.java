@@ -26,6 +26,7 @@ public class SigningElementController {
         this.appService = appService;
     }
 
+    /** 新增签约要素（客户经理页面；所有权归 general，保函/票据共用）。 */
     @PostMapping("/signing-elements")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> create(@RequestBody CreateSigningElementRequestDTO req) {
@@ -36,6 +37,7 @@ public class SigningElementController {
         return ApiResponse.success(null);
     }
 
+    /** 合同中心入站查询：签约主体/机构（无角色，系统间调用，演示入站防腐）。 */
     @GetMapping("/signing-elements/{no}/parties")
     public ApiResponse<SigningPartiesVO> parties(@PathVariable("no") String no) {
         return ApiResponse.success(appService.parties(no));

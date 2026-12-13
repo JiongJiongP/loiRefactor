@@ -55,14 +55,17 @@ public class ApprovalStartedHandler implements DomainEventHandler<LoiApprovalSta
         log.info("创建审批流：{} round={}", event.getApplyNo(), event.getApprovalRound());
         String flowId = approvalSystem.startFlow(event.getApplyNo(), event.getApprovalRound());
 
-        // 重载后再回填：外部调用期间状态可能已被回执改变（如 0ms 同步完成的 mock）
+        // 重载后再回填：外部调用期间状态可能已被回执改变（如 0ms 同步完成的 mock），
+        // 且必须复核轮次——慢 startFlow 返回时申请可能已进入下一轮，
+        // 不得把旧轮的实例号挂到新一轮上。
         Optional<LoiApplicationDO> refreshed = repository.findById(LoiApplyId.of(event.getApplyNo()));
         if (refreshed.isPresent() && refreshed.get().getStatus() == ApplyStatus.IN_APPROVAL
+                && refreshed.get().getApprovalRound() == event.getApprovalRound()
                 && refreshed.get().getApprovalFlowId() == null) {
             refreshed.get().recordApprovalFlowId(flowId);
             repository.save(refreshed.get());
         } else {
-            log.warn("审批回执先于投递到达或已回填，跳过回填：{}", event.getApplyNo());
+            log.warn("审批回执先于投递到达、轮次已变化或已回填，跳过回填：{}", event.getApplyNo());
         }
     }
 }

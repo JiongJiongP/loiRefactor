@@ -14,6 +14,8 @@ public class ApprovalAutoResultEvent {
 
     private final String applyNo;
     private final String flowId;
+    /** 创建流程时的审批轮次（回执回显用，防过期回执驱动新一轮） */
+    private final int approvalRound;
     private final ApprovalResult result;
     private final String remark;
 }

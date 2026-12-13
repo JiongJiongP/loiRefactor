@@ -23,6 +23,7 @@ public class ApprovalAutoResultListener {
         ApprovalCallbackRequestDTO req = new ApprovalCallbackRequestDTO();
         req.setResult(event.getResult());
         req.setFlowId(event.getFlowId());
+        req.setApprovalRound(event.getApprovalRound());
         req.setRemark(event.getRemark());
         callbackService.handle(event.getApplyNo(), req);
     }

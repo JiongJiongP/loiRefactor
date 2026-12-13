@@ -14,12 +14,20 @@ import java.time.LocalDateTime;
 @TableName("t_domain_event_outbox")
 public class OutboxEventPO {
 
+    /** 行 ID 即投递去重键（同一条事件重投不重复执行副作用） */
     @TableId(type = IdType.AUTO)
     private Long id;
+    /** 事件类全限定名，投递时 Class.forName 反序列化 */
     private String eventType;
+    /** 事件 JSON */
     private String payload;
+    /**
+     * NEW（待投递/待重试）→ PROCESSING（投递中，认领态，防并发重复投递）
+     * → SUCCESS / 失败退回 NEW（指数退避）/ DEAD（满 5 次人工介入）
+     */
     private String status;
     private Integer retryCount;
+    /** 下次可投递时间（失败后指数退避 2^retry × 基础秒数） */
     private LocalDateTime nextRetryTime;
     private String lastError;
     private LocalDateTime createTime;

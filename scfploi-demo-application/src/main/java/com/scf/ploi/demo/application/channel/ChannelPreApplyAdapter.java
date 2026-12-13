@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 前置层渠道适配器（三板斧第一斧）：把某一接入方的原始报文「归一」为标准预申请模型。
+ * 前置层渠道适配器（三板斧第一斧）：把某一接入方的原始报文「归一」为标准保函三方开立申请报文。
  * <p>
  * 实现类在 infrastructure（infrastructure 依赖 application，见设计文档 §5.2）。
  * 新增渠道 = 新增一个实现并声明 {@link #channelCode()}，主流程零改动。
@@ -32,7 +32,7 @@ public interface ChannelPreApplyAdapter {
     String channelCode();
 
     /**
-     * 核心方法：把接入方原始报文归一为标准预申请模型。
+     * 核心方法：把接入方原始报文归一为标准保函三方开立申请报文。
      * <p>
      * 默认实现为「标准字段直映」——金额、日期、附件均为标准格式、字段名标准命名的渠道
      * （如 CHANNEL_A）无需重写，自动 fallback 到本默认逻辑；差异渠道重写即可。

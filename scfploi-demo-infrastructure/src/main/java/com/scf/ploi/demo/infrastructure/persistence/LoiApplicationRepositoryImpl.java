@@ -12,6 +12,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+/**
+ * 开立申请仓储实现（MyBatis-Plus）。
+ * <p>
+ * 聚合与 PO 的翻译全部集中在本类：值对象平铺为列、回灌走 {@link LoiApplicationDO#rehydrate}
+ * （恢复路径，不破坏状态封装）。更新分支全列显式 set（见 {@link #save} 注释）。
+ */
 @Repository
 public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
 
@@ -27,6 +33,13 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
         return Optional.ofNullable(po).map(this::toDomain);
     }
 
+    /**
+     * 全量覆盖式保存：按 applyNo 判存在，插入或全列更新。
+     * <p>
+     * 不能用 updateById：MP 默认跳过 null 字段，聚合"置空"语义（退回清 approvalFlowId、
+     * 回滚清 flowId、清 remark）会不落库，导致下一轮审批/作业被幂等检查误判。
+     * 故更新分支用 UpdateWrapper 全列显式 set（含 null），保证聚合态与库完全一致。
+     */
     @Override
     public void save(LoiApplicationDO a) {
         LoiApplicationPO existing = selectByApplyNo(a.getId().getValue());
@@ -67,16 +80,19 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
         }
     }
 
+    /** 定时任务查询：只按状态取聚合（MC_GENERATING 的主合同检查）。 */
     @Override
     public List<LoiApplicationDO> findByStatus(ApplyStatus status) {
         return mapper.selectList(new QueryWrapper<LoiApplicationPO>().eq("status", status.name()))
                 .stream().map(this::toDomain).collect(Collectors.toList());
     }
 
+    /** 业务号唯一索引查单条（apply_no 建了 uk_apply_no）。 */
     private LoiApplicationPO selectByApplyNo(String applyNo) {
         return mapper.selectOne(new QueryWrapper<LoiApplicationPO>().eq("apply_no", applyNo));
     }
 
+    /** 聚合 → PO：值对象平铺为列；跨上下文引用只落编号；creditInfo 为 null 时落 null。 */
     private LoiApplicationPO toPo(LoiApplicationDO a) {
         LoiApplicationPO po = new LoiApplicationPO();
         po.setApplyNo(a.getId().getValue());
@@ -105,6 +121,7 @@ public class LoiApplicationRepositoryImpl implements LoiApplicationRepository {
         return po;
     }
 
+    /** PO → 聚合：只经 rehydrate 回灌（恢复路径），不直接 new 聚合破坏状态封装。 */
     private LoiApplicationDO toDomain(LoiApplicationPO po) {
         return LoiApplicationDO.rehydrate(po.getApplyNo(), po.getStatus(), po.getCustomerNo(),
                 po.getCustomerName(), po.getAmount().toPlainString(), po.getCurrency(),

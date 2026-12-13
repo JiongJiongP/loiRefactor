@@ -36,8 +36,9 @@ public class BillMarginController {
     @PostMapping("/bill/margin/open-deposit")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> openDeposit(@RequestBody OpenDepositRequest req) {
+        // 票据 stub 无客户端请求号：以账号作幂等键（演示共享入口传键；生产应传票据申请号）
         marginAppService.openAndDeposit(req.getAccountNo(), req.getCustomerName(),
-                new BigDecimal(req.getAmount()), req.getCurrency());
+                new BigDecimal(req.getAmount()), req.getCurrency(), req.getAccountNo());
         return ApiResponse.success(null);
     }
 }

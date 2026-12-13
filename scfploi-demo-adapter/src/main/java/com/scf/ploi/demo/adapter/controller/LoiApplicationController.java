@@ -81,6 +81,7 @@ public class LoiApplicationController {
         return ApiResponse.success(submitService.submit(req).getValue());
     }
 
+    /** 受理：SUBMITTED→ACCEPTED（应用层外呼风控+账户中台，guard 在聚合） */
     @PostMapping("/{id}/accept")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> accept(@PathVariable("id") String applyNo,
@@ -90,6 +91,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 详情确认：ACCEPTED 自环动作（保存补充信贷信息，不迁状态） */
     @PutMapping("/{id}/credit-info")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> confirmCreditInfo(@PathVariable("id") String applyNo,
@@ -99,6 +101,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 发起审批：ACCEPTED→IN_APPROVAL（发 LoiApprovalStarted 事件） */
     @PostMapping("/{id}/approval")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> startApproval(@PathVariable("id") String applyNo,
@@ -108,7 +111,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
-    /** 审批流系统回执（无角色） */
+    /** 审批流系统回执（无角色）：通过/退回发起人/退回网银 → 聚合三态迁移 */
     @PostMapping("/{id}/approval-result")
     public ApiResponse<Void> approvalResult(@PathVariable("id") String applyNo,
                                             @RequestBody ApprovalCallbackRequestDTO req) {
@@ -116,6 +119,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 发送作业：APPROVED→MC_GENERATING（发 MasterContractRequested 事件） */
     @PostMapping("/{id}/master-contract")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> sendToWorkflow(@PathVariable("id") String applyNo,
@@ -125,6 +129,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 重发作业：MC_FAILED→MC_GENERATING（生成新 jobRequestId 后再次发事件） */
     @PostMapping("/{id}/master-contract/resend")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> resendToWorkflow(@PathVariable("id") String applyNo,
@@ -134,6 +139,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 审核回滚：APPROVED/MC_FAILED/MC_READY→ACCEPTED（改补充信贷信息后重新走审批链路） */
     @PostMapping("/{id}/rollback")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> rollback(@PathVariable("id") String applyNo,
@@ -142,6 +148,7 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 下柜放款：MC_READY→ISSUED 终态（发 LoiIssued 事件通知网银） */
     @PostMapping("/{id}/book-issue")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> bookAndIssue(@PathVariable("id") String applyNo,
@@ -151,21 +158,25 @@ public class LoiApplicationController {
         return ApiResponse.success(null);
     }
 
+    /** 开立管理页列表（读模型直查） */
     @GetMapping
     public ApiResponse<List<LoiListVO>> list() {
         return ApiResponse.success(queryService.list());
     }
 
+    /** 详情页（8 区块读模型） */
     @GetMapping("/{id}/detail")
     public ApiResponse<LoiDetailVO> detail(@PathVariable("id") String applyNo) {
         return ApiResponse.success(queryService.detail(applyNo));
     }
 
+    /** 可用动作查询：状态机迁移表驱动前端按钮渲染（设计文档 §7.4） */
     @GetMapping("/{id}/actions")
     public ApiResponse<List<ActionVO>> actions(@PathVariable("id") String applyNo) {
         return ApiResponse.success(queryService.actionsOf(applyNo));
     }
 
+    /** 演示用操作员构造：请求头缺失时降级为系统操作员。 */
     private Operator operator(String id, String name) {
         return new Operator(id == null ? "SYSTEM" : id, name == null ? "系统" : name);
     }

@@ -7,6 +7,12 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * 签约要素仓储实现（general 共享上下文，所有权归 general——其他产品只经应用服务访问）。
+ * <p>
+ * 注意：回灌复用 {@link SigningElementDO#create} 会重置 status 为 ACTIVE（未保留库存状态值），
+ * DEMO 阶段 status 只有 ACTIVE 一值无影响；生产若引入停用等状态需补 rehydrate 工厂。
+ */
 @Repository
 public class SigningElementRepositoryImpl implements SigningElementRepository {
 

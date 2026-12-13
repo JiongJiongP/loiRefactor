@@ -118,6 +118,40 @@ class SubmitLoiApplicationServiceTest {
     }
 
     @Test
+    void submit_missingMarginAccountNo_throws() {
+        LoiApplicationRepository loiRepo = mock(LoiApplicationRepository.class);
+        PreApplicationRepository preRepo = mock(PreApplicationRepository.class);
+        SigningElementAppService signing = mock(SigningElementAppService.class);
+        when(signing.exists("SE001")).thenReturn(true);
+        SubmitLoiApplicationService svc = new SubmitLoiApplicationService(
+                loiRepo, preRepo, signing, mock(OperationLogPort.class));
+
+        SubmitLoiApplicationRequestDTO r = req();
+        r.setMarginAccountNo(null);
+
+        // 缺失保证金账号必须入口拦截：否则受理 NPE 且单据永久卡死 SUBMITTED
+        assertThatThrownBy(() -> svc.submit(r))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("INVALID_PARAM");
+        verify(loiRepo, never()).save(any(LoiApplicationDO.class));
+    }
+
+    @Test
+    void submit_unknownChannel_throws() {
+        LoiApplicationRepository loiRepo = mock(LoiApplicationRepository.class);
+        PreApplicationRepository preRepo = mock(PreApplicationRepository.class);
+        SigningElementAppService signing = mock(SigningElementAppService.class);
+        when(signing.exists("SE001")).thenReturn(true);
+        SubmitLoiApplicationService svc = new SubmitLoiApplicationService(
+                loiRepo, preRepo, signing, mock(OperationLogPort.class));
+
+        SubmitLoiApplicationRequestDTO r = req();
+        r.setChannel("NOT_A_CHANNEL");
+
+        assertThatThrownBy(() -> svc.submit(r))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("INVALID_PARAM");
+    }
+
+    @Test
     void submit_signingElementMissing_throws() {
         LoiApplicationRepository loiRepo = mock(LoiApplicationRepository.class);
         PreApplicationRepository preRepo = mock(PreApplicationRepository.class);

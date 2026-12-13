@@ -80,6 +80,9 @@ mvn -f scfploi-demo-boot/pom.xml spring-boot:run # 启动（H2 内存库）
 3. **PO 必须有 `@TableId`**：业务号做主键用 `@TableId(type = IdType.INPUT)`，否则 MP 不注入 `selectById` 等内置方法。
 4. **H2 写 TIMESTAMP 向秒取整**：outbox 退避等时间比较场景，保留"到期时间置过去 1ms"的写法。
 5. **mock 审批流同步完成会与 handler 回填 flowId 重入冲突**：写集成测试用短延迟 + 轮询，不要 0ms 同步。
+6. **集成测试必须 `*Test` 命名**：Surefire 默认 include 规则不匹配 `*IT`，`mvn test` 会静默跳过（曾导致端到端测试从未被执行）。要么命名 `*Test`，要么配 failsafe。
+7. **outbox 投递先条件更新认领（NEW→PROCESSING）再执行 handler**：handler 幂等是"检查后执行"，认领前的并发窗口（调度线程 + 手动 dispatchOnce / 多实例）必须靠条件更新关闭。
+8. **审批回执必须防过期**：同一申请会合法产生多轮审批，回执需回显 `approvalRound`（DTO 已带），用例按轮次/flowId 拒绝迟到回执；结果已应用时幂等成功，避免回调重试风暴。
 
 ## 文档指引
 

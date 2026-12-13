@@ -66,4 +66,27 @@ class ReviewPreApplicationServiceTest {
                 .isInstanceOf(com.scf.ploi.demo.domain.shared.BusinessException.class)
                 .extracting("code").isEqualTo("DATA_NOT_FOUND");
     }
+
+    @Test
+    void review_missingPass_throws() {
+        PreApplicationRepository repo = mock(PreApplicationRepository.class);
+        when(repo.findById(PreApplyId.of("PRE-R1"))).thenReturn(Optional.of(pending()));
+        ReviewPreApplicationService svc = new ReviewPreApplicationService(repo, mock(OperationLogPort.class));
+
+        // 报文漏传 pass 必须报错，不得被静默当作驳回执行
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> svc.review("PRE-R1", OP, null, null))
+                .isInstanceOf(com.scf.ploi.demo.domain.shared.BusinessException.class)
+                .extracting("code").isEqualTo("INVALID_PARAM");
+    }
+
+    @Test
+    void review_rejectWithoutReason_throws() {
+        PreApplicationRepository repo = mock(PreApplicationRepository.class);
+        when(repo.findById(PreApplyId.of("PRE-R1"))).thenReturn(Optional.of(pending()));
+        ReviewPreApplicationService svc = new ReviewPreApplicationService(repo, mock(OperationLogPort.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> svc.review("PRE-R1", OP, false, "  "))
+                .isInstanceOf(com.scf.ploi.demo.domain.shared.BusinessException.class)
+                .extracting("code").isEqualTo("INVALID_PARAM");
+    }
 }

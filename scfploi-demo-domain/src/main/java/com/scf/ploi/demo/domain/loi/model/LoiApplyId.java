@@ -18,6 +18,7 @@ public class LoiApplyId {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
+    /** 生成新申请号：LOI+时间戳+3 位随机数（DEMO 简化，生产替换为序列服务/发号器）。 */
     public static LoiApplyId next() {
         String rand = String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
         return new LoiApplyId("LOI" + LocalDateTime.now().format(FMT) + rand);

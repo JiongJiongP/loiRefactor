@@ -22,11 +22,17 @@ public class MarginAppService {
         this.domainService = domainService;
     }
 
+    /**
+     * 受理时"实际开户+入金"（跨产品共用入口）：
+     * 账户不存在则按预开状态建档；幂等由领域服务兜底（已入金同金额重复调用直接返回，不再触外部）。
+     * <p>
+     * bizKey 为调用方业务键（保函传申请号、票据传请求号），作为中台幂等键组成部分透传给端口。
+     */
     @Transactional
-    public void openAndDeposit(String accountNo, String customerName, BigDecimal amount, String currency) {
+    public void openAndDeposit(String accountNo, String customerName, BigDecimal amount, String currency, String bizKey) {
         MarginAccountDO account = repository.findById(accountNo)
                 .orElseGet(() -> MarginAccountDO.open(accountNo, customerName));
-        domainService.openAndDeposit(account, amount, currency);
+        domainService.openAndDeposit(account, amount, currency, bizKey);
         repository.save(account);
     }
 }

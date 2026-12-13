@@ -25,7 +25,7 @@ class MarginAppServiceTest {
         MarginAppService svc = new MarginAppService(repo,
                 new MarginAccountDomainService(mock(MarginMiddlePlatformPort.class)));
 
-        svc.openAndDeposit("MA001", "客户A", new BigDecimal("100000"), "CNY");
+        svc.openAndDeposit("MA001", "客户A", new BigDecimal("100000"), "CNY", "BIZ1");
 
         ArgumentCaptor<MarginAccountDO> captor = ArgumentCaptor.forClass(MarginAccountDO.class);
         verify(repo).save(captor.capture());

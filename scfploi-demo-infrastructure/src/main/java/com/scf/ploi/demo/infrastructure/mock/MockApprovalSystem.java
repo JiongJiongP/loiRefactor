@@ -50,8 +50,10 @@ public class MockApprovalSystem implements ApprovalSystemPort {
         flows.put(applyNo, new ApprovalFlowInfo(flowId, nodes));
 
         if (delayMs <= 0) {
-            complete(applyNo);
+            complete(applyNo, flowId, round);
         } else {
+            // 延迟完成携带创建时的 flowId/round：定时器触发时若申请已进入新一轮
+            // （flows 中已是新 flowId），旧轮定时器必须跳过，不得完成新轮流程
             new Thread(() -> {
                 try {
                     Thread.sleep(delayMs);
@@ -59,7 +61,7 @@ public class MockApprovalSystem implements ApprovalSystemPort {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                complete(applyNo);
+                complete(applyNo, flowId, round);
             }).start();
         }
         return flowId;
@@ -70,10 +72,15 @@ public class MockApprovalSystem implements ApprovalSystemPort {
         return flows.get(applyNo);
     }
 
-    private void complete(String applyNo) {
+    /**
+     * 推演审批结果（延迟后/同步调用）：按 demo.approval.auto-return 配置
+     * 标记通过的岗数（退回场景 0 岗通过），并发布 ApprovalAutoResultEvent 走正式回执用例。
+     * 只在当前流程仍是创建时的那轮（flowId 一致）时生效。
+     */
+    private void complete(String applyNo, String flowId, int round) {
         ApprovalFlowInfo flow = flows.get(applyNo);
-        if (flow == null) {
-            return;
+        if (flow == null || !flow.getFlowId().equals(flowId)) {
+            return; // 旧轮定时器到期，当前已是新一轮流程——跳过，不误发旧轮回执
         }
         List<ApprovalFlowInfo.ApprovalNode> nodes = new ArrayList<>(flow.getNodes());
         ApprovalResult result;
@@ -94,9 +101,10 @@ public class MockApprovalSystem implements ApprovalSystemPort {
                 result = ApprovalResult.PASSED;
         }
         flows.put(applyNo, new ApprovalFlowInfo(flow.getFlowId(), nodes));
-        publisher.publishEvent(new ApprovalAutoResultEvent(applyNo, flow.getFlowId(), result, remark));
+        publisher.publishEvent(new ApprovalAutoResultEvent(applyNo, flow.getFlowId(), round, result, remark));
     }
 
+    /** 把前 count 个岗标记为通过（四岗只建模进度展示，不影响三态结果推演）。 */
     private void markPassed(List<ApprovalFlowInfo.ApprovalNode> nodes, int count, String opinion) {
         for (int i = 0; i < count && i < nodes.size(); i++) {
             ApprovalFlowInfo.ApprovalNode old = nodes.get(i);

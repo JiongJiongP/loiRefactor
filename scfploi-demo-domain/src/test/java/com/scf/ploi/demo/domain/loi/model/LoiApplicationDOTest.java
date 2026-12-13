@@ -137,6 +137,46 @@ class LoiApplicationDOTest {
     }
 
     @Test
+    void rollback_clearsFlowAndJobAndContractFields() {
+        LoiApplicationDO a = mcGenerating();
+        a.markJobSubmitted();
+        a.onMasterContractGenerated("MC-1");
+        assertThat(a.getMasterContractNo()).isEqualTo("MC-1");
+        assertThat(a.getJobRequestId()).isNotNull();
+
+        a.rollbackToAccept(OP, "回滚");
+
+        // 旧轮流程/作业痕迹必须全部清理：否则详情页残留旧合同号、
+        // 迟到的旧作业事件也可能被误判为"本轮已提交"
+        assertThat(a.getApprovalFlowId()).isNull();
+        assertThat(a.getJobRequestId()).isNull();
+        assertThat(a.isJobSubmitted()).isFalse();
+        assertThat(a.getMasterContractNo()).isNull();
+    }
+
+    @Test
+    void onMasterContractGenerated_rejectsBlankContractNo() {
+        LoiApplicationDO a = mcGenerating();
+        assertThatThrownBy(() -> a.onMasterContractGenerated(null))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        assertThatThrownBy(() -> a.onMasterContractGenerated("  "))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        assertThat(a.getStatus()).isEqualTo(ApplyStatus.MC_GENERATING);
+    }
+
+    @Test
+    void confirmCreditInfo_rejectsBlankRequiredFields() {
+        LoiApplicationDO a = accepted();
+        assertThatThrownBy(() -> a.confirmCreditInfo(OP, new SupplementaryCreditInfo("", "还款来源", "无")))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        assertThatThrownBy(() -> a.confirmCreditInfo(OP, new SupplementaryCreditInfo(null, "还款来源", "无")))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        assertThatThrownBy(() -> a.confirmCreditInfo(OP, null))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
+        assertThat(a.isCreditInfoConfirmed()).isFalse();
+    }
+
+    @Test
     void bookAndIssue_addsLoiIssuedEvent() {
         LoiApplicationDO a = mcGenerating();
         a.popEvents();

@@ -78,7 +78,7 @@ class LoiQueryServiceImplTest {
         when(signing.detail("SE001")).thenReturn(new SigningElementInfoVO("SE001", "ORG1", "SUB1",
                 new BigDecimal("500000"), "CT001"));
         MarginPlatformCallStore marginStore = new MarginPlatformCallStore();
-        marginStore.record("openAccount", "MA001");
+        marginStore.record("openAccount", "MA001", "LOI1");
         EbankNotifyStore ebankStore = mock(EbankNotifyStore.class);
         LoiApplicationRepository repo = mock(LoiApplicationRepository.class);
 

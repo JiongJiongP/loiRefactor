@@ -54,9 +54,10 @@ public class AcceptLoiApplicationService {
         }
 
         try {
+            // 申请号作为中台幂等键组成部分：本地事务回滚后重试，中台凭 账号+申请号 不重复开户/入金
             marginAppService.openAndDeposit(loi.getMarginAccount().getAccountNo(),
                     loi.getCustomer().getCustomerName(),
-                    loi.getAmount().getAmount(), loi.getAmount().getCurrency());
+                    loi.getAmount().getAmount(), loi.getAmount().getCurrency(), applyNo);
         } catch (com.scf.ploi.general.domain.BusinessException e) {
             // 跨上下文异常翻译：general 的码不进保函上下文
             throw new BusinessException(ErrorCode.MARGIN_FAILED, "保证金开户入金失败：" + e.getMessage());

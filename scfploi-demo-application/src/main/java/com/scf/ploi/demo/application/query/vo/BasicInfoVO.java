@@ -5,6 +5,9 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/**
+ * 详情页"基本信息"区块：聚合字段直查（读模型，不加载聚合）。
+ */
 @Data
 public class BasicInfoVO {
 

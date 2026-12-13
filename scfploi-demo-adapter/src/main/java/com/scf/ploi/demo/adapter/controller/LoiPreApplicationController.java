@@ -43,15 +43,17 @@ public class LoiPreApplicationController {
         return ApiResponse.success(pipeline.execute(req));
     }
 
+    /** 背景审核（客户经理）：通过→CONFIRMED（网银可见）；驳回→RETURNED（渠道可重推） */
     @PostMapping("/loi/pre-applications/{no}/review")
     @RequireRole(Role.CUSTOMER_MANAGER)
     public ApiResponse<Void> review(@PathVariable("no") String preApplyNo,
                                     @RequestBody PreApplyReviewRequestDTO req) {
         reviewService.review(preApplyNo, new Operator(req.getOperatorId(), req.getOperatorName()),
-                req.isPass(), req.getReason());
+                req.getPass(), req.getReason());
         return ApiResponse.success(null);
     }
 
+    /** 预申请列表（读模型直查） */
     @GetMapping("/loi-pre-applications")
     public ApiResponse<List<PreApplyListVO>> list() {
         return ApiResponse.success(queryService.preApplyList());

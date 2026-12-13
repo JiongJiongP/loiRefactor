@@ -4,8 +4,10 @@ import com.scf.ploi.demo.api.dto.L601RequestDTO;
 import com.scf.ploi.demo.application.channel.ChannelPreApplyAdapter;
 import com.scf.ploi.demo.application.channel.StandardPreApplyCommand;
 import com.scf.ploi.demo.domain.shared.Attachment;
+import com.scf.ploi.demo.domain.shared.BusinessException;
 import com.scf.ploi.demo.domain.shared.CustomerInfo;
 import com.scf.ploi.demo.domain.shared.DateRange;
+import com.scf.ploi.demo.domain.shared.ErrorCode;
 import com.scf.ploi.demo.domain.shared.Money;
 import org.springframework.stereotype.Component;
 
@@ -46,16 +48,23 @@ public class ChannelDAdapter implements ChannelPreApplyAdapter {
                 new HashMap<>());
     }
 
-    /** 附件格式："fileName|fileUrl;fileName|fileUrl"，归一为 Attachment 值对象列表。 */
+    /**
+     * 附件格式："fileName|fileUrl;fileName|fileUrl"，归一为 Attachment 值对象列表。
+     * <p>
+     * 管道符按 limit 2 分割（URL 含 "|" 时保留余段）；畸形段（缺 "|"）**报错而非静默丢弃**，
+     * 避免渠道侧附件被悄悄吞掉。注意：文件名/URL 本身不得含 ";"（分隔符无转义规则）。
+     */
     private List<Attachment> splitAttachments(Map<String, Object> b) {
         List<Attachment> list = new ArrayList<>();
         String v = ChannelPreApplyAdapter.readString(b, "attachments");
         if (v != null && !v.trim().isEmpty()) {
             for (String item : v.split(";")) {
-                String[] pair = item.split("\\|");
-                if (pair.length == 2) {
-                    list.add(new Attachment(pair[0].trim(), pair[1].trim()));
+                String[] pair = item.split("\\|", 2);
+                if (pair.length != 2 || pair[0].trim().isEmpty() || pair[1].trim().isEmpty()) {
+                    throw new BusinessException(ErrorCode.INVALID_PARAM,
+                            "CHANNEL_D 附件格式非法（应为 fileName|fileUrl）：" + item);
                 }
+                list.add(new Attachment(pair[0].trim(), pair[1].trim()));
             }
         }
         return list;

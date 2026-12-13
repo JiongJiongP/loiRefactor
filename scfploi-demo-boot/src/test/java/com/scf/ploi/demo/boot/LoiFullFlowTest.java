@@ -47,17 +47,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 端到端集成测试：真实 Spring 上下文 + 全部用例串联，覆盖主链路与关键分支。
+ * 命名为 *Test 以保证 Surefire 默认规则纳入 mvn test（*IT 会被静默跳过，AGENTS.md 承诺落空）。
  * mock 审批流以 50ms 异步自动完成（同步完成会与 handler 回填 flowId 重入冲突，见台账 Task 15 裁决），
- * 断言用 awaitStatus 轮询；作业 mock 同步完成；outbox 手动 dispatchOnce。
+ * 断言用 awaitStatus 轮询；作业 mock 同步完成；outbox 手动 dispatchOnce；
+ * 定时任务间隔钉大（认领机制已防并发重复投递，此为双保险）。
  */
 @SpringBootTest(properties = {
         "demo.approval.delay-ms=50",
         "demo.job.delay-ms=0",
         "demo.approval.auto-return=pass",
         "demo.job.result=success",
-        "demo.job.check-interval-ms=600000"
+        "demo.job.check-interval-ms=600000",
+        "demo.outbox.dispatch-interval-ms=600000"
 })
-class LoiFullFlowIT {
+class LoiFullFlowTest {
 
     private static final Operator OP = new Operator("RM001", "客户经理甲");
 

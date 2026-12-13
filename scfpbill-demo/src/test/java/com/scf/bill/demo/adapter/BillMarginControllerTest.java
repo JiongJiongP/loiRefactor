@@ -40,6 +40,6 @@ class BillMarginControllerTest {
                 .andExpect(jsonPath("$.code").value("SUCCESS"));
 
         verify(marginAppService).openAndDeposit(eq("MA-BILL-1"), eq("票据客户"),
-                eq(new BigDecimal("200000")), eq("CNY"));
+                eq(new BigDecimal("200000")), eq("CNY"), eq("MA-BILL-1"));
     }
 }

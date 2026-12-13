@@ -25,7 +25,13 @@ public class ReviewPreApplicationService {
     }
 
     @Transactional
-    public void review(String preApplyNo, Operator op, boolean pass, String reason) {
+    public void review(String preApplyNo, Operator op, Boolean pass, String reason) {
+        if (pass == null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "审核结论不能为空（pass 必传）");
+        }
+        if (!pass && (reason == null || reason.trim().isEmpty())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "驳回时审核原因必填");
+        }
         PreApplicationDO p = repository.findById(PreApplyId.of(preApplyNo))
                 .orElseThrow(() -> new BusinessException(ErrorCode.DATA_NOT_FOUND,
                         "预申请不存在：" + preApplyNo));

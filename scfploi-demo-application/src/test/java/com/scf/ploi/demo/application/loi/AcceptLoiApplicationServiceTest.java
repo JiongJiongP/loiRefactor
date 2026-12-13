@@ -54,7 +54,7 @@ class AcceptLoiApplicationServiceTest {
 
         svc.accept("LOI-A1", OP);
 
-        verify(margin).openAndDeposit("MA001", "客户A", new BigDecimal("100000"), "CNY");
+        verify(margin).openAndDeposit("MA001", "客户A", new BigDecimal("100000.00"), "CNY", "LOI-A1");
         org.mockito.ArgumentCaptor<LoiApplicationDO> captor = org.mockito.ArgumentCaptor.forClass(LoiApplicationDO.class);
         verify(repo).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(com.scf.ploi.demo.domain.loi.model.ApplyStatus.ACCEPTED);
@@ -75,7 +75,7 @@ class AcceptLoiApplicationServiceTest {
         assertThatThrownBy(() -> svc.accept("LOI-A1", OP))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("RISK_FAILED");
         assertThat(a.getStatus()).isEqualTo(com.scf.ploi.demo.domain.loi.model.ApplyStatus.SUBMITTED);
-        verify(margin, never()).openAndDeposit(any(), any(), any(), any());
+        verify(margin, never()).openAndDeposit(any(), any(), any(), any(), any());
         verify(repo, never()).save(any(LoiApplicationDO.class));
     }
 
@@ -91,7 +91,7 @@ class AcceptLoiApplicationServiceTest {
         // 真实链路：general 上下文抛自己的异常码，受理用例必须翻译为 MARGIN_FAILED
         org.mockito.Mockito.doThrow(new com.scf.ploi.general.domain.BusinessException(
                 com.scf.ploi.general.domain.ErrorCode.MARGIN_DEPOSIT_FAILED, "入金失败"))
-                .when(margin).openAndDeposit(any(), any(), any(), any());
+                .when(margin).openAndDeposit(any(), any(), any(), any(), any());
         AcceptLoiApplicationService svc = new AcceptLoiApplicationService(
                 repo, risk, margin, mock(OperationLogPort.class));
 
@@ -115,6 +115,6 @@ class AcceptLoiApplicationServiceTest {
         assertThatThrownBy(() -> svc.accept("LOI-A1", OP))
                 .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("ILLEGAL_STATE");
         verify(risk, never()).check(any(), any());
-        verify(margin, never()).openAndDeposit(any(), any(), any(), any());
+        verify(margin, never()).openAndDeposit(any(), any(), any(), any(), any());
     }
 }
