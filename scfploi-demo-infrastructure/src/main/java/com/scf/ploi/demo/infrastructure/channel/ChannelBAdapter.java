@@ -32,14 +32,17 @@ public class ChannelBAdapter implements ChannelPreApplyAdapter {
     }
 
     @Override
-    public StandardPreApplyCommand toStandard(L601RequestDTO raw) {
+    public StandardPreApplyCommand normalize(L601RequestDTO raw) {
         Map<String, Object> b = raw.getBody();
         return new StandardPreApplyCommand(raw.getChannelCode(), raw.getChannelBizNo(),
-                new CustomerInfo(str(b, "customerNo"), str(b, "customerName")),
-                Money.of(new BigDecimal(str(b, "amtInFen")).divide(new BigDecimal("100")), "CNY"),
-                DateRange.of(LocalDate.parse(str(b, "startDateStr"), DATE),
-                        LocalDate.parse(str(b, "endDateStr"), DATE)),
-                str(b, "guaranteeType"), urlAttachments(b), str(b, "signingElementNo"),
+                new CustomerInfo(ChannelPreApplyAdapter.readString(b, "customerNo"),
+                        ChannelPreApplyAdapter.readString(b, "customerName")),
+                Money.of(new BigDecimal(ChannelPreApplyAdapter.readString(b, "amtInFen"))
+                        .divide(new BigDecimal("100")), "CNY"),
+                DateRange.of(LocalDate.parse(ChannelPreApplyAdapter.readString(b, "startDateStr"), DATE),
+                        LocalDate.parse(ChannelPreApplyAdapter.readString(b, "endDateStr"), DATE)),
+                ChannelPreApplyAdapter.readString(b, "guaranteeType"), urlAttachments(b),
+                ChannelPreApplyAdapter.readString(b, "signingElementNo"),
                 new HashMap<>());
     }
 
@@ -54,10 +57,5 @@ public class ChannelBAdapter implements ChannelPreApplyAdapter {
             }
         }
         return list;
-    }
-
-    private String str(Map<String, Object> b, String key) {
-        Object v = b.get(key);
-        return v == null ? null : String.valueOf(v);
     }
 }

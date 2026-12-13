@@ -294,7 +294,7 @@ Money（金额+币种）、DateRange、CustomerInfo、Operator（操作员+角�
 L601 入口 (adapter/esb)
   → ChannelResolver：从报文取接入方编码
   → 【前置层】ChannelPreApplyAdapter 注册表：按编码取适配器
-        adapter.toStandard(渠道报文) → 标准 PreApplyCommand
+        adapter.normalize(渠道报文) → 标准 PreApplyCommand
         （渠道差异：字段名、金额单位、日期格式、附件格式、枚举映射，全部在此吸收）
   → 【标准层】StandardPreApplyPipeline（唯一，所有渠道共用）：
         1. 幂等检查（channelCode + channelBizNo）
@@ -324,7 +324,7 @@ L601 入口 (adapter/esb)
 // 前置层：接口定义在 application，实现在 infrastructure（infrastructure 依赖 application，见 §5.2）
 public interface ChannelPreApplyAdapter {
     String channelCode();
-    StandardPreApplyCommand toStandard(ChannelPreApplyRequest raw);
+    StandardPreApplyCommand normalize(ChannelPreApplyRequest raw);
 }
 
 // 编排层扩展点：默认空实现

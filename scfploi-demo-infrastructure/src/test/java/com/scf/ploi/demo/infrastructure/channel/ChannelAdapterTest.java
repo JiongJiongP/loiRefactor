@@ -35,7 +35,7 @@ class ChannelAdapterTest {
         body.put("signingElementNo", "SE001");
         body.put("attachments", java.util.Arrays.asList("http://img/1.pdf"));
 
-        StandardPreApplyCommand cmd = new ChannelBAdapter().toStandard(bodyRequest("CHANNEL_B", body));
+        StandardPreApplyCommand cmd = new ChannelBAdapter().normalize(bodyRequest("CHANNEL_B", body));
 
         assertThat(cmd.getAmount().getAmount()).isEqualByComparingTo("1000.00");
         assertThat(cmd.getPeriod().getStart()).isEqualTo(LocalDate.of(2026, 12, 1));
@@ -54,7 +54,7 @@ class ChannelAdapterTest {
         body.put("guaranteeType", "履约保函");
         body.put("signingElementNo", "SE001");
 
-        StandardPreApplyCommand cmd = new ChannelAAdapter().toStandard(bodyRequest("CHANNEL_A", body));
+        StandardPreApplyCommand cmd = new ChannelAAdapter().normalize(bodyRequest("CHANNEL_A", body));
 
         assertThat(cmd.getAmount().getAmount()).isEqualByComparingTo("100000");
         assertThat(cmd.getCustomer().getCustomerNo()).isEqualTo("C001");
@@ -63,7 +63,7 @@ class ChannelAdapterTest {
     @Test
     void channelC_missingTradeMode_throws() {
         ChannelCExtPoint extPoint = new ChannelCExtPoint();
-        StandardPreApplyCommand cmd = new ChannelCAdapter().toStandard(bodyRequest("CHANNEL_C",
+        StandardPreApplyCommand cmd = new ChannelCAdapter().normalize(bodyRequest("CHANNEL_C",
                 minimalBody()));
 
         assertThatThrownBy(() -> extPoint.beforeSave(new StandardPreApplyContext(cmd, new HashMap<>())))
@@ -75,7 +75,7 @@ class ChannelAdapterTest {
         ChannelCExtPoint extPoint = new ChannelCExtPoint();
         Map<String, Object> body = minimalBody();
         body.put("tradeMode", "进口信用证");
-        StandardPreApplyCommand cmd = new ChannelCAdapter().toStandard(bodyRequest("CHANNEL_C", body));
+        StandardPreApplyCommand cmd = new ChannelCAdapter().normalize(bodyRequest("CHANNEL_C", body));
         StandardPreApplyContext ctx = new StandardPreApplyContext(cmd, new HashMap<>());
 
         extPoint.beforeSave(ctx);

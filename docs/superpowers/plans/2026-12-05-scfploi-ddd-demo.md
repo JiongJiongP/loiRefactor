@@ -308,13 +308,13 @@ Run: `mvn -q -pl scfploi-demo-infrastructure -am test`
 
 **Files:**
 - Create: `scfploi-demo-application/src/main/java/com/scf/ploi/demo/application/channel/StandardPreApplyCommand.java`（channelCode、channelBizNo、customer、amount、period、guaranteeType、attachments、signingElementNo）
-- Create: `.../application/channel/ChannelPreApplyAdapter.java`：`String channelCode()`、`StandardPreApplyCommand toStandard(L601RequestDTO raw)`
+- Create: `.../application/channel/ChannelPreApplyAdapter.java`：`String channelCode()`、`StandardPreApplyCommand normalize(L601RequestDTO raw)`（默认实现为标准字段直映，差异渠道重写）
 - Create: `.../application/channel/ChannelResolver.java`（@Component；构造注入 List<ChannelPreApplyAdapter> → Map；`ChannelPreApplyAdapter resolve(String channelCode)`，未注册抛 BusinessException("CHANNEL_UNSUPPORTED")）
 - Create: `.../application/channel/ChannelExtPoint.java`（`default void beforeSave(StandardPreApplyContext ctx) {}`、`default void afterCreated(PreApplicationDO p) {}`）
 - Create: `.../application/channel/StandardPreApplyContext.java`（command、Map<String,Object> ext）
 - Create: `.../application/channel/StandardPreApplyPipeline.java`（@Component）：
   `PreApplyResultDTO execute(L601RequestDTO raw)`：
-  1. resolve 适配器 → toStandard
+  1. resolve 适配器 → normalize
   2. `preApplicationRepository.findByChannelBizNo(channelCode, channelBizNo)`：
      - 不存在 → 新推：extPoint.beforeSave → `PreApplicationDO.apply(...)` → save → afterCreated → 返回(preApplyNo, PENDING_CONFIRM)
      - RETURNED → `repush(...)` → save → 返回

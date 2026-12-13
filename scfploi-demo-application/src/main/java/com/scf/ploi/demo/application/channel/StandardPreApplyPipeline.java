@@ -39,7 +39,7 @@ public class StandardPreApplyPipeline {
     @Transactional
     public PreApplyResultDTO execute(L601RequestDTO raw) {
         // 【前置层】渠道差异 → 标准预申请模型
-        StandardPreApplyCommand command = resolver.resolve(raw.getChannelCode()).toStandard(raw);
+        StandardPreApplyCommand command = resolver.resolve(raw.getChannelCode()).normalize(raw);
 
         // 【编排层】beforeSave 扩展点
         StandardPreApplyContext ctx = new StandardPreApplyContext(command, new HashMap<>());

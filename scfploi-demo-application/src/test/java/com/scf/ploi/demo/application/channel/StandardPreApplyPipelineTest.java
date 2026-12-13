@@ -39,7 +39,7 @@ class StandardPreApplyPipelineTest {
         }
 
         @Override
-        public StandardPreApplyCommand toStandard(L601RequestDTO raw) {
+        public StandardPreApplyCommand normalize(L601RequestDTO raw) {
             Map<String, Object> b = raw.getBody();
             return new StandardPreApplyCommand(raw.getChannelCode(), raw.getChannelBizNo(),
                     new CustomerInfo((String) b.get("customerNo"), (String) b.get("customerName")),
@@ -58,7 +58,7 @@ class StandardPreApplyPipelineTest {
         }
 
         @Override
-        public StandardPreApplyCommand toStandard(L601RequestDTO raw) {
+        public StandardPreApplyCommand normalize(L601RequestDTO raw) {
             Map<String, Object> b = raw.getBody();
             return new StandardPreApplyCommand(raw.getChannelCode(), raw.getChannelBizNo(),
                     new CustomerInfo((String) b.get("customerNo"), (String) b.get("customerName")),
